@@ -6,6 +6,8 @@
 
 import numpy as np
 import logging
+import json
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger('rs_geology')
@@ -279,6 +281,72 @@ class IndexLibrary:
         """删除自定义指数（内置指数亦可删除，谨慎使用）。"""
         if key in cls._INDEX_DEFS:
             del cls._INDEX_DEFS[key]
+
+    @classmethod
+    def get_user_plugin_dir(cls) -> Path:
+        """返回用户自定义指数插件目录。"""
+        plugin_dir = Path.home() / '.rs_geology' / 'plugins' / 'indices'
+        plugin_dir.mkdir(parents=True, exist_ok=True)
+        return plugin_dir
+
+    @classmethod
+    def create_example_plugin(cls):
+        """在用户插件目录中创建示例自定义指数文件。"""
+        plugin_dir = cls.get_user_plugin_dir()
+        example = plugin_dir / 'example_custom_indices.json'
+        if example.exists():
+            return example
+        data = {
+            'my_iron_index': {
+                'expr': 'B4 / B2',
+                'name_cn': '自定义铁染指数',
+                'desc': '示例：自定义 Landsat 风格铁染指数',
+                'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM'],
+            },
+            'my_custom_ratio': {
+                'expr': '(B5 - B3) / (B5 + B3 + 1e-9)',
+                'name_cn': '自定义比值指数',
+                'desc': '示例：自定义植被/土壤比值指数',
+                'applicable': [],
+            },
+        }
+        example.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        logger.info(f"已创建示例插件文件: {example}")
+        return example
+
+    @classmethod
+    def load_plugins(cls, plugin_dir: Optional[Path] = None):
+        """
+        从插件目录加载自定义指数 JSON 文件。
+        文件格式：{index_key: {expr, name_cn, desc, applicable}}
+        """
+        if plugin_dir is None:
+            plugin_dir = cls.get_user_plugin_dir()
+        plugin_dir = Path(plugin_dir)
+        if not plugin_dir.exists():
+            return 0
+
+        count = 0
+        for path in sorted(plugin_dir.glob('*.json')):
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                for key, defn in data.items():
+                    if 'expr' not in defn:
+                        logger.warning(f"插件 {path} 中的 {key} 缺少 expr，跳过")
+                        continue
+                    cls.register_index(
+                        key=key,
+                        expr=defn['expr'],
+                        name_cn=defn.get('name_cn', key),
+                        desc=defn.get('desc', ''),
+                        applicable=defn.get('applicable', []),
+                    )
+                    count += 1
+                logger.info(f"已加载插件: {path} ({len(data)} 个指数)")
+            except Exception as e:
+                logger.warning(f"加载插件 {path} 失败: {e}")
+        return count
 
 
 def band_ratio(rs_data, numerator: str, denominator: str, eps: float = 1e-9) -> np.ndarray:

@@ -99,3 +99,32 @@ def ree_parameters(df: pd.DataFrame, std_name: str = 'Boynton 1984') -> Dict:
         result['Gd_Yb_N'] = (raw['Gd'] / std['Gd']) / (raw['Yb'] / std['Yb'])
 
     return result
+
+
+def eu_anomaly(df: pd.DataFrame, std_name: str = 'Boynton 1984') -> pd.Series:
+    """
+    计算 Eu 异常 (δEu)。
+    δEu = (Eu/Sm*Gd)^0.5 标准化后的比值
+    返回 pd.Series，需要 Sm、Eu、Gd 三列。
+    """
+    std = REE_STANDARDIZATIONS.get(std_name, CHONDRITE_BOYNTON_1984)
+    required = ['Eu', 'Sm', 'Gd']
+    if not all(c in df.columns for c in required):
+        raise ValueError(f"计算 Eu 异常需要列: {required}")
+    raw = df[required].apply(pd.to_numeric, errors='coerce')
+    delta_eu = (raw['Eu'] / std['Eu']) / np.sqrt((raw['Sm'] / std['Sm']) * (raw['Gd'] / std['Gd']))
+    return delta_eu
+
+
+def ce_anomaly(df: pd.DataFrame, std_name: str = 'Boynton 1984') -> pd.Series:
+    """
+    计算 Ce 异常 (δCe)。
+    需要 La、Ce、Pr 三列。
+    """
+    std = REE_STANDARDIZATIONS.get(std_name, CHONDRITE_BOYNTON_1984)
+    required = ['Ce', 'La', 'Pr']
+    if not all(c in df.columns for c in required):
+        raise ValueError(f"计算 Ce 异常需要列: {required}")
+    raw = df[required].apply(pd.to_numeric, errors='coerce')
+    delta_ce = (raw['Ce'] / std['Ce']) / np.sqrt((raw['La'] / std['La']) * (raw['Pr'] / std['Pr']))
+    return delta_ce

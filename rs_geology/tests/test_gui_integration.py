@@ -196,7 +196,8 @@ def test_ml_workflow(main_window):
     win.combo_ml_label.clear()
     win.combo_ml_label.addItems(['label'])
     win.combo_ml_label.setCurrentText('label')
-    win.combo_ml_model.setCurrentText('RandomForest')
+    # 新 GUI 使用 ml_params_widget 选择模型，默认即为 RandomForest
+    win.ml_params_widget.combo_model.setCurrentIndex(0)
 
     win._train_ml()
     _wait_for_worker(win)

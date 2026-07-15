@@ -365,3 +365,91 @@ class AlterationDialog(_AlgorithmDialog):
             'percentiles': (self.spin_perc1.value(), self.spin_perc2.value()),
             'n_classes': self.spin_n_classes.value(),
         }
+
+
+class CloudMaskDialog(QDialog):
+    """云掩膜参数对话框，根据数据源自动显示可用选项。"""
+
+    def __init__(self, has_qa: bool = False, has_scl: bool = False, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("云掩膜参数")
+        self.resize(380, 320)
+        self.has_qa = has_qa
+        self.has_scl = has_scl
+        self._build_ui()
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+
+        info = QLabel()
+        if self.has_qa:
+            info.setText("检测到 Landsat QA_PIXEL 波段")
+        elif self.has_scl:
+            info.setText("检测到 Sentinel-2 SCL 分类图层")
+        else:
+            info.setText("未检测到 QA_PIXEL 或 SCL，将使用默认逻辑")
+        layout.addWidget(info)
+
+        if self.has_qa:
+            group = QGroupBox("Landsat QA_PIXEL 掩膜选项")
+            grid = QGridLayout(group)
+            self.check_cloud = QCheckBox("掩膜云")
+            self.check_cloud.setChecked(True)
+            self.check_shadow = QCheckBox("掩膜云阴影")
+            self.check_shadow.setChecked(True)
+            self.check_dilated = QCheckBox("掩膜膨胀云")
+            self.check_dilated.setChecked(True)
+            self.check_cirrus = QCheckBox("掩膜卷云")
+            self.check_cirrus.setChecked(True)
+            self.check_snow = QCheckBox("掩膜雪")
+            self.check_snow.setChecked(False)
+            grid.addWidget(self.check_cloud, 0, 0)
+            grid.addWidget(self.check_shadow, 0, 1)
+            grid.addWidget(self.check_dilated, 1, 0)
+            grid.addWidget(self.check_cirrus, 1, 1)
+            grid.addWidget(self.check_snow, 2, 0)
+            layout.addWidget(group)
+        elif self.has_scl:
+            group = QGroupBox("Sentinel-2 SCL 掩膜类别")
+            grid = QGridLayout(group)
+            self.scl_checks = {}
+            default_mask = {
+                'NO_DATA (0)': True, 'SATURATED (1)': True, 'DARK (2)': False,
+                'SHADOW (3)': True, 'VEGETATION (4)': False, 'BARE_SOIL (5)': False,
+                'WATER (6)': False, 'LOW_CLOUD (7)': True, 'MED_CLOUD (8)': True,
+                'HIGH_CLOUD (9)': True, 'THIN_CIRRUS (10)': True, 'SNOW (11)': False,
+            }
+            row, col = 0, 0
+            for label, checked in default_mask.items():
+                chk = QCheckBox(label)
+                chk.setChecked(checked)
+                self.scl_checks[label.split(' ')[-1].strip('()')] = chk
+                grid.addWidget(chk, row, col)
+                col += 1
+                if col > 1:
+                    col = 0
+                    row += 1
+            layout.addWidget(group)
+
+        self.btn_box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.btn_box.accepted.connect(self.accept)
+        self.btn_box.rejected.connect(self.reject)
+        layout.addStretch()
+        layout.addWidget(self.btn_box)
+
+    def get_params(self) -> Dict:
+        if self.has_qa:
+            return {
+                'mask_cloud': self.check_cloud.isChecked(),
+                'mask_cloud_shadow': self.check_shadow.isChecked(),
+                'mask_dilated_cloud': self.check_dilated.isChecked(),
+                'mask_cirrus': self.check_cirrus.isChecked(),
+                'mask_snow': self.check_snow.isChecked(),
+            }
+        elif self.has_scl:
+            classes = []
+            for cls_str, chk in self.scl_checks.items():
+                if chk.isChecked():
+                    classes.append(int(cls_str))
+            return {'classes_to_mask': classes}
+        return {}

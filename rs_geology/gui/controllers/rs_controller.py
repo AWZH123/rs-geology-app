@@ -21,7 +21,7 @@ from ...core.rs_algorithms.sam import (
 )
 from ...core.rs_algorithms.alteration import comprehensive_alteration
 from ...core.rs_algorithms.lineament import lineament_extraction, extract_line_segments
-from ..widgets.algorithm_dialogs import PCADialog, SAMDialog, AlterationDialog, LineamentDialog
+from ..widgets.algorithm_dialogs import PCADialog, SAMDialog, AlterationDialog, LineamentDialog, CloudMaskDialog
 
 logger = logging.getLogger('rs_geology')
 
@@ -238,6 +238,35 @@ class RSController:
             self.main_window.canvas.display_index(angle, title="SAM-端元1")
         logger.info("SAM 完成")
 
+    def run_cloud_mask(self):
+        if self.main_window.rs_data is None:
+            return
+        rs = self.main_window.rs_data
+        has_qa = rs._qa_band is not None
+        has_scl = rs._scl_band is not None
+        if not has_qa and not has_scl:
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.information(
+                self.main_window, "提示",
+                "当前数据未检测到 Landsat QA_PIXEL 或 Sentinel-2 SCL 波段，无法应用云掩膜")
+            return
+        dialog = CloudMaskDialog(has_qa=has_qa, has_scl=has_scl, parent=self.main_window)
+        if dialog.exec_() != CloudMaskDialog.Accepted:
+            return
+        params = dialog.get_params()
+        self.main_window._run_in_worker(
+            self._cloud_mask_worker, self._on_cloud_mask_done, "应用云掩膜中...",
+            self.main_window.rs_data, params)
+
+    @staticmethod
+    def _cloud_mask_worker(rs_data, params):
+        return rs_data.apply_cloud_mask(**params)
+
+    def _on_cloud_mask_done(self, new_rs):
+        self.main_window.rs_data = new_rs
+        self._on_data_loaded("云掩膜后数据")
+        logger.info("云掩膜应用完成")
+
     def run_alteration(self):
         if self.main_window.rs_data is None:
             return
@@ -369,3 +398,60 @@ class RSController:
         new_rs = dos_atmospheric_correction(self.main_window.rs_data)
         self.main_window.rs_data = new_rs
         self._on_data_loaded("DOS 校正后数据")
+
+    def apply_unify_resolution(self):
+        from ...core.preprocessing.registration import unify_bands_resolution
+        if self.main_window.rs_data is None:
+            return
+        self.main_window._run_in_worker(
+            unify_bands_resolution, self._on_unify_resolution_done,
+            "统一波段分辨率中...", self.main_window.rs_data)
+
+    def _on_unify_resolution_done(self, new_rs):
+        self.main_window.rs_data = new_rs
+        self._on_data_loaded("统一分辨率后数据")
+        logger.info("统一分辨率完成")
+
+    def apply_coregister(self):
+        from ...core.preprocessing.registration import auto_coregister
+        if self.main_window.rs_data is None:
+            return
+        dialog = PCADialog(self.main_window.rs_data.names, method='PCA', parent=self.main_window)
+        dialog.setWindowTitle("自动配准 - 选择参考波段")
+        # 简化：复用 PCA 对话框的波段选择，忽略其他参数
+        if dialog.exec_() != PCADialog.Accepted:
+            return
+        band_names = dialog.get_params().get('band_names', self.main_window.rs_data.names)
+        ref_band = band_names[0] if band_names else self.main_window.rs_data.names[0]
+        self.main_window._run_in_worker(
+            auto_coregister, self._on_coregister_done,
+            "ORB 自动配准中...", self.main_window.rs_data,
+            ref_band_name=ref_band, band_names=band_names)
+
+    def _on_coregister_done(self, new_rs):
+        self.main_window.rs_data = new_rs
+        self._on_data_loaded("自动配准后数据")
+        logger.info("自动配准完成")
+
+    def subset_by_roi(self, roi):
+        if self.main_window.rs_data is None:
+            return
+        mask = roi.create_mask(self.main_window.rs_data.shape)
+        from ...core.preprocessing.cloud_mask import apply_mask
+        new_rs = apply_mask(self.main_window.rs_data, mask, mask_value=np.nan)
+        self.main_window.rs_data = new_rs
+        self._on_data_loaded(f"ROI裁剪_{roi.name}")
+        logger.info(f"按 ROI 裁剪完成: {roi.name}")
+
+    def show_profile(self, line):
+        from ...core.rs_algorithms.band_math import sample_line_profile
+        p1, p2 = line
+        name = self.main_window.layer_tree.selected_layer_name()
+        item = self.main_window.layer_tree.get_layer(name) if name else None
+        if item is None or item.data is None:
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.information(self.main_window, "提示", "请先在图层树中选择一个图层")
+            return
+        arr = np.asarray(item.data)
+        profile = sample_line_profile(arr, p1, p2)
+        self.main_window._show_profile_plot(profile, name, p1, p2)

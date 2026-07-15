@@ -93,3 +93,50 @@ def apply_mask(rs_data, mask: np.ndarray, mask_value: float = np.nan) -> 'Remote
     new_rs.record_correction('cloud_mask', {'masked_pixels': int(np.sum(~mask))})
     logger.info(f"完成云掩膜，掩膜像元数: {np.sum(~mask)}")
     return new_rs
+
+
+def parse_landsat_qa_pixel(qa_path: str) -> np.ndarray:
+    """读取 Landsat Collection 2 QA_PIXEL 波段。"""
+    import rasterio
+    with rasterio.open(qa_path) as src:
+        return src.read(1).astype(np.uint16)
+
+
+def parse_sentinel2_scl(scl_path: str) -> np.ndarray:
+    """读取 Sentinel-2 SCL 分类图层。"""
+    import rasterio
+    with rasterio.open(scl_path) as src:
+        return src.read(1).astype(np.uint8)
+
+
+def find_landsat_qa_pixel(folder: Path) -> Optional[Path]:
+    """在 Landsat 文件夹中查找 QA_PIXEL 波段文件。"""
+    patterns = ['*_QA_PIXEL.TIF', '*_QA_PIXEL.tif', '*_PIXEL_QA.TIF', '*_PIXEL_QA.tif']
+    for p in patterns:
+        matches = list(folder.glob(p)) + list(folder.rglob(p))
+        if matches:
+            return matches[0]
+    return None
+
+
+def find_sentinel2_scl(folder: Path) -> Optional[Path]:
+    """在 Sentinel-2 文件夹中查找 SCL 文件。"""
+    patterns = ['*SCL*.jp2', '*SCL*.tif', '*SCL*.TIF']
+    for p in patterns:
+        matches = list(folder.rglob(p))
+        if matches:
+            return matches[0]
+    return None
+
+
+def cloud_mask_summary(mask: np.ndarray) -> dict:
+    """返回掩膜统计信息。"""
+    total = mask.size
+    clear = int(np.sum(mask))
+    masked = total - clear
+    return {
+        'total_pixels': int(total),
+        'clear_pixels': clear,
+        'masked_pixels': masked,
+        'clear_ratio': clear / total if total else 0.0,
+    }

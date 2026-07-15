@@ -9,6 +9,7 @@
 
 from PyQt5.QtWidgets import QSizePolicy, QWidget, QVBoxLayout
 from PyQt5.QtCore import pyqtSignal
+from typing import List
 import numpy as np
 import matplotlib
 matplotlib.use('Qt5Agg')
@@ -16,13 +17,52 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 from matplotlib.collections import LineCollection
+from matplotlib.patches import Rectangle, Polygon
 import logging
 
 logger = logging.getLogger('rs_geology')
 
 
+class ROI:
+    """感兴趣区对象，支持矩形和多边形。"""
+
+    ROI_RECT = 'rectangle'
+    ROI_POLY = 'polygon'
+
+    def __init__(self, roi_type: str, coords, name: str = 'ROI'):
+        self.roi_type = roi_type
+        self.coords = coords
+        self.name = name
+
+    def create_mask(self, shape: tuple) -> np.ndarray:
+        """返回与 shape 一致的 bool 掩膜。"""
+        h, w = shape[:2]
+        mask = np.zeros((h, w), dtype=bool)
+        if self.roi_type == self.ROI_RECT:
+            x0, y0, x1, y1 = self.coords
+            x0, x1 = sorted((max(0, int(x0)), min(w, int(x1))))
+            y0, y1 = sorted((max(0, int(y0)), min(h, int(y1))))
+            mask[y0:y1, x0:x1] = True
+        elif self.roi_type == self.ROI_POLY:
+            from matplotlib.path import Path
+            path = Path(np.array(self.coords))
+            yy, xx = np.mgrid[:h, :w]
+            points = np.vstack((xx.ravel(), yy.ravel())).T
+            mask = path.contains_points(points).reshape(h, w)
+        return mask
+
+    def bounds(self):
+        """返回 (xmin, ymin, xmax, ymax)。"""
+        if self.roi_type == self.ROI_RECT:
+            return tuple(self.coords)
+        pts = np.array(self.coords)
+        return (pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max())
+
+
 class ImageCanvas(QWidget):
     pixelHovered = pyqtSignal(int, int, float)
+    roiCreated = pyqtSignal(object)
+    profileLineCreated = pyqtSignal(object)
 
     def __init__(self, parent=None, title=""):
         super().__init__(parent)
@@ -51,7 +91,26 @@ class ImageCanvas(QWidget):
         self._last_vmax = None
         self._last_cmap = None
 
-        self.canvas.mpl_connect('motion_notify_event', self._on_mouse_move)
+        # ROI / 剖面线交互状态
+        self._mode = 'navigate'  # navigate, roi_rect, roi_poly, profile
+        self._roi_list = []
+        self._roi_patch = None
+        self._poly_points = []
+        self._poly_line = None
+        self._profile_line = None
+        self._profile_points = []
+
+        # 卷帘对比状态
+        self._swipe_active = False
+        self._swipe_bottom = None
+        self._swipe_line = None
+        self._swipe_orientation = 'vertical'
+        self._swipe_dragging = False
+
+        self._mouse_move_cid = self.canvas.mpl_connect('motion_notify_event', self._on_mouse_move)
+        self._mouse_click_cid = self.canvas.mpl_connect('button_press_event', self._on_mouse_click)
+        self._mouse_release_cid = self.canvas.mpl_connect('button_release_event', self._on_mouse_release)
+        self._key_cid = self.canvas.mpl_connect('key_press_event', self._on_key_press)
 
     def set_geo_transform(self, transform, crs):
         """设置地理仿射变换与坐标参考系，用于状态栏显示地理坐标。"""
@@ -91,6 +150,7 @@ class ImageCanvas(QWidget):
             self._vector_collection = None
 
     def display_rgb(self, rgb: np.ndarray, title: str = None, vmin: float = None, vmax: float = None):
+        self.stop_swipe()
         self._clear_colorbar()
         self._clear_vector()
         self.axes.clear()
@@ -103,6 +163,7 @@ class ImageCanvas(QWidget):
 
     def display_grayscale(self, band: np.ndarray, title: str = None, cmap='gray',
                           vmin: float = None, vmax: float = None):
+        self.stop_swipe()
         self._clear_colorbar()
         self._clear_vector()
         self.axes.clear()
@@ -114,6 +175,7 @@ class ImageCanvas(QWidget):
 
     def display_index(self, data: np.ndarray, title: str = None, cmap='jet',
                       vmin: float = None, vmax: float = None):
+        self.stop_swipe()
         self._clear_colorbar()
         self._clear_vector()
         self.axes.clear()
@@ -137,6 +199,7 @@ class ImageCanvas(QWidget):
         self.canvas.draw_idle()
 
     def display_classification(self, labels: np.ndarray, title: str = None, colors=None, alpha: float = 0.6):
+        self.stop_swipe()
         self._clear_colorbar()
         self._clear_vector()
         self.axes.clear()
@@ -156,6 +219,24 @@ class ImageCanvas(QWidget):
         if overlay is not None:
             self._overlay = self.axes.imshow(overlay, alpha=alpha, cmap=cmap, interpolation='nearest')
         self.canvas.draw_idle()
+
+    def set_image_alpha(self, alpha: float):
+        """设置当前主图像的透明度。"""
+        if self._im is not None:
+            self._im.set_alpha(alpha)
+            self.canvas.draw_idle()
+
+    def set_image_cmap(self, cmap: str):
+        """设置当前主图像的 colormap。"""
+        if self._im is not None:
+            self._im.set_cmap(cmap)
+            self.canvas.draw_idle()
+
+    def set_image_clim(self, vmin: float, vmax: float):
+        """设置当前主图像的值域范围。"""
+        if self._im is not None:
+            self._im.set_clim(vmin, vmax)
+            self.canvas.draw_idle()
 
     def display_vector(self, lines, color='red', linewidth=1.5, alpha=0.8):
         """
@@ -180,6 +261,7 @@ class ImageCanvas(QWidget):
         self.toolbar.home()
 
     def clear(self):
+        self.stop_swipe()
         self._clear_colorbar()
         self._clear_vector()
         self.axes.clear()
@@ -195,8 +277,250 @@ class ImageCanvas(QWidget):
         """返回当前指数/灰度图的 (vmin, vmax, cmap)。"""
         return self._last_vmin, self._last_vmax, self._last_cmap
 
+    # ---- 卷帘对比 ----
+    def start_swipe(self, bottom_array: np.ndarray, orientation: str = 'vertical',
+                    cmap: str = None, vmin: float = None, vmax: float = None):
+        """启动卷帘对比，bottom_array 为底层图像，当前主图像为顶层。"""
+        if self._im is None:
+            raise ValueError("当前画布没有主图像，无法启动卷帘对比")
+        top_arr = self._im.get_array()
+        if top_arr.ndim != 2:
+            raise ValueError("卷帘对比暂时只支持单波段（灰度/指数）主图像")
+        if bottom_array.shape[:2] != top_arr.shape[:2]:
+            raise ValueError("底层图像与主图像形状不一致")
+
+        self.stop_swipe()
+        extent = self._im.get_extent()
+        if cmap is None:
+            cmap = self._last_cmap or 'gray'
+        if vmin is None or vmax is None:
+            norm = self._im.norm
+            vmin = norm.vmin if vmin is None else vmin
+            vmax = norm.vmax if vmax is None else vmax
+
+        self._swipe_bottom = self.axes.imshow(
+            bottom_array, extent=extent, cmap=cmap,
+            vmin=vmin, vmax=vmax, zorder=0)
+        self._im.set_zorder(1)
+        self._swipe_orientation = orientation
+        self._swipe_active = True
+
+        # 初始化分割线位置为视图中心
+        xlim = self.axes.get_xlim()
+        ylim = self.axes.get_ylim()
+        if orientation == 'vertical':
+            split = (xlim[0] + xlim[1]) / 2.0
+            self._swipe_line, = self.axes.plot(
+                [split, split], [ylim[0], ylim[1]], 'w-', linewidth=2, zorder=2)
+        else:
+            split = (ylim[0] + ylim[1]) / 2.0
+            self._swipe_line, = self.axes.plot(
+                [xlim[0], xlim[1]], [split, split], 'w-', linewidth=2, zorder=2)
+        self._update_swipe(split)
+        self.canvas.draw_idle()
+        logger.info(f"启动卷帘对比: orientation={orientation}")
+
+    def stop_swipe(self):
+        """停止卷帘对比并恢复主图像显示。"""
+        if self._swipe_bottom is not None:
+            try:
+                self._swipe_bottom.remove()
+            except Exception:
+                pass
+            self._swipe_bottom = None
+        if self._swipe_line is not None:
+            try:
+                self._swipe_line.remove()
+            except Exception:
+                pass
+            self._swipe_line = None
+        if self._im is not None:
+            try:
+                self._im.set_alpha(1.0)
+            except Exception:
+                pass
+        self._swipe_active = False
+        self._swipe_dragging = False
+        self.canvas.draw_idle()
+
+    def _update_swipe(self, split_pos: float):
+        """根据分割线位置更新主图像透明掩膜。"""
+        if not self._swipe_active or self._im is None:
+            return
+        arr = self._im.get_array()
+        h, w = arr.shape[:2]
+        if self._swipe_orientation == 'vertical':
+            cols = np.arange(w)
+            mask = (cols < split_pos)[None, :]
+            mask = np.broadcast_to(mask, (h, w))
+            if self._swipe_line is not None:
+                self._swipe_line.set_xdata([split_pos, split_pos])
+        else:
+            rows = np.arange(h)
+            mask = (rows < split_pos)[:, None]
+            mask = np.broadcast_to(mask, (h, w))
+            if self._swipe_line is not None:
+                self._swipe_line.set_ydata([split_pos, split_pos])
+        # 将主图像显示在 mask 为 True 的区域，其余区域显示底层图像
+        self._im.set_alpha(mask.astype(np.float32))
+        self.canvas.draw_idle()
+
+    # ---- ROI / 剖面线交互 ----
+    def set_mode(self, mode: str):
+        """
+        设置交互模式：'navigate', 'roi_rect', 'roi_poly', 'profile'。
+        """
+        self._clear_roi_draft()
+        self._clear_profile_draft()
+        self._mode = mode
+        if mode == 'navigate':
+            self.toolbar.pan()
+        logger.info(f"画布模式切换为: {mode}")
+
+    def _clear_roi_draft(self):
+        if self._roi_patch is not None:
+            try:
+                self._roi_patch.remove()
+            except Exception:
+                pass
+            self._roi_patch = None
+        if self._poly_line is not None:
+            try:
+                self._poly_line.remove()
+            except Exception:
+                pass
+            self._poly_line = None
+        self._poly_points = []
+        self.canvas.draw_idle()
+
+    def _clear_profile_draft(self):
+        if self._profile_line is not None:
+            try:
+                self._profile_line.remove()
+            except Exception:
+                pass
+            self._profile_line = None
+        self._profile_points = []
+        self.canvas.draw_idle()
+
+    def _on_mouse_click(self, event):
+        if event.inaxes != self.axes or self._im is None:
+            return
+        if event.button != 1:
+            return
+        x, y = event.xdata, event.ydata
+        if x is None or y is None:
+            return
+
+        if self._swipe_active:
+            self._swipe_dragging = True
+            split = x if self._swipe_orientation == 'vertical' else y
+            self._update_swipe(split)
+            return
+
+        if self._mode == 'roi_rect':
+            self._handle_roi_rect_click(x, y)
+        elif self._mode == 'roi_poly':
+            self._handle_roi_poly_click(x, y)
+        elif self._mode == 'profile':
+            self._handle_profile_click(x, y)
+
+    def _on_mouse_release(self, event):
+        if self._swipe_active:
+            self._swipe_dragging = False
+
+    def _handle_roi_rect_click(self, x, y):
+        if not self._poly_points:
+            self._poly_points = [(x, y)]
+        elif len(self._poly_points) == 1:
+            x0, y0 = self._poly_points[0]
+            roi = ROI(ROI.ROI_RECT, (x0, y0, x, y), name=f"矩形ROI_{len(self._roi_list)+1}")
+            self._roi_list.append(roi)
+            self._draw_roi(roi)
+            self._poly_points = []
+            self._clear_roi_draft()
+            self.roiCreated.emit(roi)
+
+    def _handle_roi_poly_click(self, x, y):
+        self._poly_points.append((x, y))
+        self._update_poly_line()
+
+    def _handle_profile_click(self, x, y):
+        self._profile_points.append((x, y))
+        if len(self._profile_points) == 1:
+            if self._profile_line is not None:
+                self._profile_line.remove()
+                self._profile_line = None
+            return
+        if len(self._profile_points) == 2:
+            p1, p2 = self._profile_points
+            self._draw_profile_line(p1, p2)
+            self.profileLineCreated.emit((p1, p2))
+            self._profile_points = []
+
+    def _update_poly_line(self):
+        if self._poly_line is not None:
+            self._poly_line.remove()
+        pts = np.array(self._poly_points)
+        if len(pts) > 1:
+            self._poly_line, = self.axes.plot(pts[:, 0], pts[:, 1], 'r.-')
+        elif len(pts) == 1:
+            self._poly_line, = self.axes.plot(pts[0, 0], pts[0, 1], 'r.')
+        self.canvas.draw_idle()
+
+    def _draw_roi(self, roi: ROI):
+        if roi.roi_type == ROI.ROI_RECT:
+            x0, y0, x1, y1 = roi.bounds()
+            patch = Rectangle((x0, y0), x1 - x0, y1 - y0, linewidth=2,
+                              edgecolor='yellow', facecolor='none')
+        else:
+            patch = Polygon(roi.coords, closed=True, linewidth=2,
+                            edgecolor='yellow', facecolor='none')
+        self.axes.add_patch(patch)
+        self.canvas.draw_idle()
+
+    def _draw_profile_line(self, p1, p2):
+        if self._profile_line is not None:
+            self._profile_line.remove()
+        self._profile_line, = self.axes.plot([p1[0], p2[0]], [p1[1], p2[1]], 'r-', linewidth=2)
+        self.canvas.draw_idle()
+
+    def _on_key_press(self, event):
+        if event.key == 'enter' and self._mode == 'roi_poly' and len(self._poly_points) >= 3:
+            roi = ROI(ROI.ROI_POLY, self._poly_points.copy(), name=f"多边形ROI_{len(self._roi_list)+1}")
+            self._roi_list.append(roi)
+            self._draw_roi(roi)
+            self._clear_roi_draft()
+            self.roiCreated.emit(roi)
+        elif event.key == 'escape':
+            if self._swipe_active:
+                self.stop_swipe()
+            else:
+                self._clear_roi_draft()
+                self._clear_profile_draft()
+
+    def get_rois(self) -> List[ROI]:
+        return self._roi_list.copy()
+
+    def clear_rois(self):
+        self._roi_list.clear()
+        self._clear_roi_draft()
+        # 移除已绘制的 ROI patch（黄色边框）
+        for patch in list(self.axes.patches):
+            if isinstance(patch, (Rectangle, Polygon)):
+                try:
+                    patch.remove()
+                except Exception:
+                    pass
+        self.canvas.draw_idle()
+
     def _on_mouse_move(self, event):
         if event.inaxes != self.axes or self._im is None:
+            return
+        if self._swipe_active and self._swipe_dragging:
+            split = event.xdata if self._swipe_orientation == 'vertical' else event.ydata
+            if split is not None:
+                self._update_swipe(split)
             return
         x, y = int(event.xdata + 0.5), int(event.ydata + 0.5)
         arr = self._im.get_array()

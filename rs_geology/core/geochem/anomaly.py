@@ -8,7 +8,7 @@
 
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 
 def _safe_numeric_series(s: pd.Series) -> pd.Series:
@@ -71,13 +71,15 @@ def _fractal_threshold(values: np.ndarray) -> float:
 
 
 def element_anomaly_stats(df: pd.DataFrame,
-                          element_cols: List[str],
+                          element_cols: Union[str, List[str]],
                           method: str = 'mean_std',
                           n_std: float = 2.0) -> pd.DataFrame:
     """
     计算多个元素的异常统计。
     返回 DataFrame: count, mean, std, min, max, threshold, anomaly_count, anomaly_ratio
     """
+    if isinstance(element_cols, str):
+        element_cols = [element_cols]
     rows = []
     for col in element_cols:
         vals = _safe_numeric_series(df[col]).values

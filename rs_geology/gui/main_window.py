@@ -27,6 +27,7 @@ from .widgets.layer_tree import LayerTree, LayerItem
 from .widgets.log_dock import LogDockWidget
 from .widgets.histogram_widget import HistogramWidget
 from .widgets.contrast_dialog import ContrastStretchDialog
+from .widgets.ml_params_widget import MLParamsWidget, MLTuningWidget
 from .controllers import RSController, GeochemController, MLController
 
 # ---------- 中文字体设置 ----------
@@ -123,6 +124,8 @@ class MainWindow(QMainWindow):
         # 中间图像
         self.canvas = ImageCanvas(title="显示区")
         self.canvas.pixelHovered.connect(self._on_pixel_hovered)
+        self.canvas.roiCreated.connect(self._on_roi_created)
+        self.canvas.profileLineCreated.connect(self._on_profile_line_created)
         self.splitter.addWidget(self.canvas)
 
         # 右侧图层
@@ -288,25 +291,46 @@ class MainWindow(QMainWindow):
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
-        model_group = QGroupBox("成矿预测")
-        model_layout = QGridLayout(model_group)
+        # 数据选择
+        data_group = QGroupBox("数据选择")
+        data_layout = QGridLayout(data_group)
         self.combo_ml_features = QListWidget()
         self.combo_ml_features.setSelectionMode(QListWidget.MultiSelection)
         self.combo_ml_label = QComboBox()
-        self.combo_ml_model = QComboBox()
-        self.combo_ml_model.addItems(['RandomForest', 'XGBoost'])
-        self.btn_train_ml = QPushButton("训练模型")
-        self.btn_predict_map = QPushButton("生成预测图")
-        model_layout.addWidget(QLabel("特征:"), 0, 0)
-        model_layout.addWidget(self.combo_ml_features, 0, 1)
-        model_layout.addWidget(QLabel("标签:"), 1, 0)
-        model_layout.addWidget(self.combo_ml_label, 1, 1)
-        model_layout.addWidget(QLabel("模型:"), 2, 0)
-        model_layout.addWidget(self.combo_ml_model, 2, 1)
-        model_layout.addWidget(self.btn_train_ml, 3, 0, 1, 2)
-        model_layout.addWidget(self.btn_predict_map, 4, 0, 1, 2)
-        layout.addWidget(model_group)
+        self.combo_ml_coords = QComboBox()
+        self.combo_ml_coords.setToolTip("可选：空间交叉验证所需的 X/Y 坐标列")
+        self.combo_ml_coords.setEditable(True)
+        data_layout.addWidget(QLabel("特征:"), 0, 0)
+        data_layout.addWidget(self.combo_ml_features, 0, 1)
+        data_layout.addWidget(QLabel("标签:"), 1, 0)
+        data_layout.addWidget(self.combo_ml_label, 1, 1)
+        data_layout.addWidget(QLabel("坐标列:"), 2, 0)
+        data_layout.addWidget(self.combo_ml_coords, 2, 1)
+        layout.addWidget(data_group)
 
+        # 模型与参数
+        self.ml_params_widget = MLParamsWidget()
+        self.ml_params_widget.setMaximumHeight(320)
+        layout.addWidget(self.ml_params_widget)
+
+        # 超参数搜索
+        self.ml_tuning_widget = MLTuningWidget()
+        self.ml_tuning_widget.setMaximumHeight(260)
+        layout.addWidget(self.ml_tuning_widget)
+
+        # 操作按钮
+        btn_layout = QHBoxLayout()
+        self.btn_train_ml = QPushButton("训练模型")
+        self.btn_tune_ml = QPushButton("超参数搜索")
+        self.btn_eval_ml = QPushButton("评估图表")
+        self.btn_predict_map = QPushButton("生成预测图")
+        btn_layout.addWidget(self.btn_train_ml)
+        btn_layout.addWidget(self.btn_tune_ml)
+        btn_layout.addWidget(self.btn_eval_ml)
+        btn_layout.addWidget(self.btn_predict_map)
+        layout.addLayout(btn_layout)
+
+        # 栅格特征
         raster_group = QGroupBox("栅格特征")
         raster_layout = QGridLayout(raster_group)
         self.combo_raster_features = QListWidget()
@@ -318,9 +342,10 @@ class MainWindow(QMainWindow):
         raster_layout.addWidget(self.btn_refresh_raster_features, 1, 0, 1, 2)
         layout.addWidget(raster_group)
 
+        # 结果文本
         self.ml_text = QTextEdit()
         self.ml_text.setReadOnly(True)
-        self.ml_text.setMaximumHeight(200)
+        self.ml_text.setMaximumHeight(180)
         layout.addWidget(self.ml_text)
 
         layout.addStretch()
@@ -339,6 +364,13 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.act_export_png)
         file_menu.addAction(self.act_export_lineaments)
         file_menu.addAction(self.act_export_report)
+        self.act_generate_sample = QAction("生成示例数据包", self)
+        file_menu.addAction(self.act_generate_sample)
+        file_menu.addSeparator()
+        self.act_save_project = QAction("保存项目", self)
+        self.act_load_project = QAction("加载项目", self)
+        file_menu.addAction(self.act_save_project)
+        file_menu.addAction(self.act_load_project)
         file_menu.addSeparator()
         self.act_toggle_histogram = QAction("显示/隐藏直方图", self)
         self.act_toggle_histogram.setCheckable(True)
@@ -363,6 +395,13 @@ class MainWindow(QMainWindow):
         preprocess_menu.addAction(self.act_subset_window)
         preprocess_menu.addAction(self.act_subset_shapefile)
         preprocess_menu.addSeparator()
+        self.act_cloud_mask = QAction("应用云掩膜", self)
+        preprocess_menu.addAction(self.act_cloud_mask)
+        self.act_unify_resolution = QAction("统一波段分辨率", self)
+        preprocess_menu.addAction(self.act_unify_resolution)
+        self.act_coregister = QAction("自动配准 (ORB)", self)
+        preprocess_menu.addAction(self.act_coregister)
+        preprocess_menu.addSeparator()
         preprocess_menu.addAction(self.act_toa)
         preprocess_menu.addAction(self.act_dos)
         preprocess_menu.addSeparator()
@@ -371,8 +410,33 @@ class MainWindow(QMainWindow):
         preprocess_menu.addAction(self.act_filter_mean)
         preprocess_menu.addAction(self.act_filter_sobel)
 
+        tools_menu = menubar.addMenu("工具")
+        self.act_roi_rect = QAction("绘制矩形 ROI", self)
+        self.act_roi_poly = QAction("绘制多边形 ROI", self)
+        self.act_roi_clear = QAction("清除 ROI", self)
+        self.act_roi_stats = QAction("ROI 统计", self)
+        self.act_roi_clip = QAction("按 ROI 裁剪", self)
+        self.act_profile_line = QAction("剖面线工具", self)
+        self.act_layer_style = QAction("图层样式", self)
+        self.act_swipe_compare = QAction("卷帘对比", self)
+        self.act_stop_swipe = QAction("停止卷帘对比", self)
+        tools_menu.addAction(self.act_roi_rect)
+        tools_menu.addAction(self.act_roi_poly)
+        tools_menu.addAction(self.act_roi_clear)
+        tools_menu.addSeparator()
+        tools_menu.addAction(self.act_roi_stats)
+        tools_menu.addAction(self.act_roi_clip)
+        tools_menu.addSeparator()
+        tools_menu.addAction(self.act_profile_line)
+        tools_menu.addSeparator()
+        tools_menu.addAction(self.act_layer_style)
+        tools_menu.addAction(self.act_swipe_compare)
+        tools_menu.addAction(self.act_stop_swipe)
+
         help_menu = menubar.addMenu("帮助")
+        self.act_usage = QAction("使用说明", self)
         self.act_about = QAction("关于", self)
+        help_menu.addAction(self.act_usage)
         help_menu.addAction(self.act_about)
 
     def _connect_signals(self):
@@ -403,6 +467,8 @@ class MainWindow(QMainWindow):
         self.btn_ta_yb.clicked.connect(self._run_ta_yb)
 
         self.btn_train_ml.clicked.connect(self._train_ml)
+        self.btn_tune_ml.clicked.connect(self._tune_ml)
+        self.btn_eval_ml.clicked.connect(self._eval_ml)
         self.btn_predict_map.clicked.connect(self._predict_map)
         self.btn_refresh_raster_features.clicked.connect(self._refresh_raster_features)
 
@@ -411,18 +477,35 @@ class MainWindow(QMainWindow):
         self.layer_tree.visibilityChanged.connect(self._on_layer_visibility_changed)
         self.act_exit.triggered.connect(self.close)
         self.act_about.triggered.connect(self._show_about)
+        self.act_usage.triggered.connect(self._open_usage_doc)
+        self.act_save_project.triggered.connect(self._save_project)
+        self.act_load_project.triggered.connect(self._load_project)
         self.act_export_geotiff.triggered.connect(self._export_current_layer_geotiff)
         self.act_export_png.triggered.connect(self._export_current_layer_png)
         self.act_export_lineaments.triggered.connect(self._export_lineaments)
         self.act_export_report.triggered.connect(self._export_alteration_report)
+        self.act_generate_sample.triggered.connect(self._generate_sample_data)
         self.act_toggle_histogram.triggered.connect(self._toggle_histogram)
         self.act_stretch.triggered.connect(self._stretch_contrast)
         self.act_settings.triggered.connect(self._show_settings)
 
         self.act_subset_window.triggered.connect(self._subset_by_window)
         self.act_subset_shapefile.triggered.connect(self._subset_by_shapefile)
+        self.act_cloud_mask.triggered.connect(self._apply_cloud_mask)
+        self.act_unify_resolution.triggered.connect(self._apply_unify_resolution)
+        self.act_coregister.triggered.connect(self._apply_coregister)
         self.act_toa.triggered.connect(self._apply_toa)
         self.act_dos.triggered.connect(self._apply_dos)
+
+        self.act_roi_rect.triggered.connect(lambda: self.canvas.set_mode('roi_rect'))
+        self.act_roi_poly.triggered.connect(lambda: self.canvas.set_mode('roi_poly'))
+        self.act_roi_clear.triggered.connect(self._clear_rois)
+        self.act_roi_stats.triggered.connect(self._roi_stats)
+        self.act_roi_clip.triggered.connect(self._roi_clip)
+        self.act_profile_line.triggered.connect(self._start_profile_tool)
+        self.act_layer_style.triggered.connect(self._open_layer_style)
+        self.act_swipe_compare.triggered.connect(self._open_swipe_compare)
+        self.act_stop_swipe.triggered.connect(self._stop_swipe_compare)
         self.act_filter_gaussian.triggered.connect(lambda: self._apply_filter('gaussian_filter', sigma=1.0))
         self.act_filter_median.triggered.connect(lambda: self._apply_filter('median_filter', size=3))
         self.act_filter_mean.triggered.connect(lambda: self._apply_filter('mean_filter', size=3))
@@ -506,6 +589,12 @@ class MainWindow(QMainWindow):
     def _train_ml(self):
         self.ml_controller.train_ml()
 
+    def _tune_ml(self):
+        self.ml_controller.tune_ml()
+
+    def _eval_ml(self):
+        self.ml_controller.eval_ml()
+
     def _predict_map(self):
         self.ml_controller.predict_map()
 
@@ -573,6 +662,292 @@ class MainWindow(QMainWindow):
         if geo:
             msg += f" | {geo}"
         self.statusBar().showMessage(msg)
+
+    def _on_roi_created(self, roi):
+        self.statusBar().showMessage(f"已创建 {roi.name}，按 Esc 可取消当前绘制")
+        logger.info(f"创建 ROI: {roi.name}, 类型={roi.roi_type}, bounds={roi.bounds()}")
+
+    def _on_profile_line_created(self, line):
+        self.rs_controller.show_profile(line)
+
+    def _clear_rois(self):
+        self.canvas.clear_rois()
+        self.statusBar().showMessage("已清除 ROI")
+
+    def _roi_stats(self):
+        rois = self.canvas.get_rois()
+        if not rois:
+            QMessageBox.information(self, "提示", "请先绘制 ROI")
+            return
+        name = self.layer_tree.selected_layer_name()
+        item = self.layer_tree.get_layer(name) if name else None
+        if item is None or item.data is None:
+            QMessageBox.information(self, "提示", "请先在图层树中选择一个图层")
+            return
+        arr = np.asarray(item.data)
+        roi = rois[-1]
+        mask = roi.create_mask(arr.shape)
+        values = arr[mask]
+        if values.size == 0:
+            QMessageBox.information(self, "提示", "ROI 内无有效像元")
+            return
+        valid = values[np.isfinite(values)]
+        text = f"{roi.name} 统计 ({name}):\n"
+        text += f"  像元数: {values.size}\n"
+        text += f"  有效值: {valid.size}\n"
+        if valid.size > 0:
+            text += f"  min: {valid.min():.4f}\n"
+            text += f"  max: {valid.max():.4f}\n"
+            text += f"  mean: {valid.mean():.4f}\n"
+            text += f"  std: {valid.std():.4f}\n"
+        QMessageBox.information(self, "ROI 统计", text)
+
+    def _roi_clip(self):
+        rois = self.canvas.get_rois()
+        if not rois:
+            QMessageBox.information(self, "提示", "请先绘制 ROI")
+            return
+        roi = rois[-1]
+        try:
+            self.rs_controller.subset_by_roi(roi)
+        except Exception as e:
+            logger.exception("ROI 裁剪失败")
+            QMessageBox.critical(self, "裁剪失败", str(e))
+
+    def _start_profile_tool(self):
+        self.canvas.set_mode('profile')
+        self.statusBar().showMessage("请在图像上点击两点绘制剖面线")
+
+    def _open_layer_style(self):
+        from PyQt5.QtWidgets import (
+            QDialog, QVBoxLayout, QHBoxLayout, QLabel, QSlider,
+            QComboBox, QPushButton, QDoubleSpinBox
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("图层样式")
+        dialog.resize(320, 260)
+        layout = QVBoxLayout(dialog)
+
+        arr = self.canvas.current_image_array()
+        if arr is None:
+            QMessageBox.information(self, "提示", "当前画布没有可设置样式的图层")
+            dialog.close()
+            return
+        if arr.ndim != 2:
+            QMessageBox.information(self, "提示", "图层样式仅支持单波段（灰度/指数）图层")
+            dialog.close()
+            return
+
+        vmin, vmax, cmap = self.canvas.current_stretch()
+        if vmin is None or vmax is None:
+            vmin, vmax = 0.0, 1.0
+
+        # 透明度
+        alpha_layout = QHBoxLayout()
+        alpha_layout.addWidget(QLabel("透明度:"))
+        alpha_slider = QSlider()
+        alpha_slider.setOrientation(1)  # Qt.Horizontal
+        alpha_slider.setMinimum(0)
+        alpha_slider.setMaximum(100)
+        alpha_slider.setValue(100)
+        alpha_layout.addWidget(alpha_slider)
+        layout.addLayout(alpha_layout)
+
+        # 色带
+        cmap_layout = QHBoxLayout()
+        cmap_layout.addWidget(QLabel("色带:"))
+        cmap_combo = QComboBox()
+        cmap_list = ['viridis', 'jet', 'terrain', 'RdYlGn', 'gray', 'hot', 'coolwarm', 'seismic', 'plasma', 'inferno']
+        cmap_combo.addItems(cmap_list)
+        if cmap in cmap_list:
+            cmap_combo.setCurrentText(cmap)
+        cmap_layout.addWidget(cmap_combo)
+        layout.addLayout(cmap_layout)
+
+        # 值域范围
+        range_layout = QHBoxLayout()
+        range_layout.addWidget(QLabel("最小值:"))
+        spin_min = QDoubleSpinBox()
+        spin_min.setRange(-1e12, 1e12)
+        spin_min.setDecimals(4)
+        spin_min.setValue(vmin)
+        range_layout.addWidget(spin_min)
+        range_layout.addWidget(QLabel("最大值:"))
+        spin_max = QDoubleSpinBox()
+        spin_max.setRange(-1e12, 1e12)
+        spin_max.setDecimals(4)
+        spin_max.setValue(vmax)
+        range_layout.addWidget(spin_max)
+        layout.addLayout(range_layout)
+
+        def apply():
+            alpha = alpha_slider.value() / 100.0
+            cmap = cmap_combo.currentText()
+            self.canvas.set_image_alpha(alpha)
+            self.canvas.set_image_cmap(cmap)
+            self.canvas.set_image_clim(spin_min.value(), spin_max.value())
+
+        btn = QPushButton("应用")
+        btn.clicked.connect(apply)
+        layout.addWidget(btn)
+        dialog.exec_()
+
+    def _open_swipe_compare(self):
+        from PyQt5.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QPushButton
+
+        top_arr = self.canvas.current_image_array()
+        if top_arr is None or top_arr.ndim != 2:
+            QMessageBox.information(self, "提示", "请先在图层树中选择一个单波段（灰度/指数）图层作为顶层")
+            return
+
+        candidates = []
+        for name, (_, item) in self.layer_tree._layers.items():
+            if item.data is None:
+                continue
+            arr = np.asarray(item.data)
+            if arr.ndim == 2 and arr.shape == top_arr.shape:
+                candidates.append(name)
+
+        if len(candidates) < 2:
+            QMessageBox.information(self, "提示", "需要至少两个相同尺寸的单波段图层才能进行卷帘对比")
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("卷帘对比")
+        dialog.resize(320, 200)
+        layout = QVBoxLayout(dialog)
+
+        top_layout = QHBoxLayout()
+        top_layout.addWidget(QLabel("顶层图层:"))
+        top_combo = QComboBox()
+        top_combo.addItems(candidates)
+        current = self.layer_tree.selected_layer_name()
+        if current in candidates:
+            top_combo.setCurrentText(current)
+        top_layout.addWidget(top_combo)
+        layout.addLayout(top_layout)
+
+        bottom_layout = QHBoxLayout()
+        bottom_layout.addWidget(QLabel("底层图层:"))
+        bottom_combo = QComboBox()
+        bottom_combo.addItems(candidates)
+        # 默认选择与顶层不同的第一个图层
+        default_bottom = candidates[1] if candidates[0] == top_combo.currentText() else candidates[0]
+        bottom_combo.setCurrentText(default_bottom)
+        bottom_layout.addWidget(bottom_combo)
+        layout.addLayout(bottom_layout)
+
+        orient_layout = QHBoxLayout()
+        orient_layout.addWidget(QLabel("方向:"))
+        orient_combo = QComboBox()
+        orient_combo.addItems(["垂直", "水平"])
+        orient_layout.addWidget(orient_combo)
+        layout.addLayout(orient_layout)
+
+        def start():
+            top_name = top_combo.currentText()
+            bottom_name = bottom_combo.currentText()
+            if top_name == bottom_name:
+                QMessageBox.warning(self, "提示", "顶层与底层不能选择同一图层")
+                return
+            orientation = 'vertical' if orient_combo.currentText() == "垂直" else 'horizontal'
+            self._select_and_display_layer(top_name)
+            bottom_item = self.layer_tree.get_layer(bottom_name)
+            try:
+                self.canvas.start_swipe(np.asarray(bottom_item.data), orientation=orientation)
+                self.statusBar().showMessage(f"卷帘对比: {top_name} / {bottom_name}")
+                dialog.accept()
+            except Exception as e:
+                logger.exception("启动卷帘对比失败")
+                QMessageBox.critical(self, "卷帘对比失败", str(e))
+
+        btn = QPushButton("开始对比")
+        btn.clicked.connect(start)
+        layout.addWidget(btn)
+        dialog.exec_()
+
+    def _stop_swipe_compare(self):
+        self.canvas.stop_swipe()
+        self.statusBar().showMessage("已停止卷帘对比")
+
+    def _generate_sample_data(self):
+        from PyQt5.QtWidgets import QFileDialog
+        from ..core.sample_data import generate_sample_data_package
+
+        path = QFileDialog.getExistingDirectory(self, "选择示例数据包保存目录")
+        if not path:
+            return
+        try:
+            output_dir = Path(path) / 'rs_geology_sample_data'
+            generate_sample_data_package(output_dir)
+            self.statusBar().showMessage(f"示例数据包已生成: {output_dir}")
+            QMessageBox.information(
+                self, "完成",
+                f"示例数据包已生成至:\n{output_dir}\n\n"
+                "包含 sample_landsat.tif、sample_geochem.csv、\n"
+                "sample_faults.geojson、sample_deposits.geojson 及 README.txt")
+        except Exception as e:
+            logger.exception("生成示例数据包失败")
+            QMessageBox.critical(self, "生成失败", str(e))
+
+    def _show_profile_plot(self, profile, layer_name, p1, p2):
+        from PyQt5.QtWidgets import QDialog, QVBoxLayout
+        from matplotlib.figure import Figure
+        from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"剖面线 - {layer_name}")
+        dialog.resize(600, 400)
+        layout = QVBoxLayout(dialog)
+        fig = Figure(figsize=(6, 4))
+        ax = fig.add_subplot(111)
+        ax.plot(profile['distance'], profile['values'], 'b-')
+        ax.set_xlabel("距离 (像素)")
+        ax.set_ylabel("像元值")
+        ax.set_title(f"从 {p1} 到 {p2}")
+        ax.grid(True)
+        canvas = FigureCanvas(fig)
+        layout.addWidget(canvas)
+        dialog.exec_()
+
+    def _save_project(self):
+        from PyQt5.QtWidgets import QFileDialog
+        from ..core.project import save_project, default_project_path, build_project_state
+        path, _ = QFileDialog.getSaveFileName(
+            self, "保存项目", str(default_project_path() / "project.rsproj"),
+            "RS Geology Project (*.rsproj)")
+        if not path:
+            return
+        try:
+            state = build_project_state(self)
+            save_project(path, state)
+            self.statusBar().showMessage(f"项目已保存: {path}")
+        except Exception as e:
+            logger.exception("保存项目失败")
+            QMessageBox.critical(self, "保存项目失败", str(e))
+
+    def _load_project(self):
+        from PyQt5.QtWidgets import QFileDialog
+        from ..core.project import load_project, default_project_path
+        path, _ = QFileDialog.getOpenFileName(
+            self, "加载项目", str(default_project_path()),
+            "RS Geology Project (*.rsproj)")
+        if not path:
+            return
+        try:
+            state = load_project(path)
+            # 恢复图层可见性
+            if hasattr(self, 'layer_tree') and 'layers' in state:
+                for layer_state in state['layers']:
+                    item = self.layer_tree.get_layer(layer_state['name'])
+                    if item is not None:
+                        item.setCheckState(0, 2 if layer_state['visible'] else 0)
+            self.statusBar().showMessage(f"项目已加载: {path}")
+            logger.info(f"加载项目: {path}, 状态: {state.get('rs_source')}")
+        except Exception as e:
+            logger.exception("加载项目失败")
+            QMessageBox.critical(self, "加载项目失败", str(e))
 
     # ---- 后台线程 ----
     def _run_in_worker(self, func, on_result, message, *args, **kwargs):
@@ -836,6 +1211,36 @@ class MainWindow(QMainWindow):
             logger.exception("DOS 校正失败")
             QMessageBox.critical(self, "DOS 校正失败", str(e))
 
+    def _apply_cloud_mask(self):
+        if self.rs_data is None:
+            QMessageBox.information(self, "提示", "请先加载遥感数据")
+            return
+        try:
+            self.rs_controller.run_cloud_mask()
+        except Exception as e:
+            logger.exception("云掩膜应用失败")
+            QMessageBox.critical(self, "云掩膜失败", str(e))
+
+    def _apply_unify_resolution(self):
+        if self.rs_data is None:
+            QMessageBox.information(self, "提示", "请先加载遥感数据")
+            return
+        try:
+            self.rs_controller.apply_unify_resolution()
+        except Exception as e:
+            logger.exception("统一分辨率失败")
+            QMessageBox.critical(self, "统一分辨率失败", str(e))
+
+    def _apply_coregister(self):
+        if self.rs_data is None:
+            QMessageBox.information(self, "提示", "请先加载遥感数据")
+            return
+        try:
+            self.rs_controller.apply_coregister()
+        except Exception as e:
+            logger.exception("自动配准失败")
+            QMessageBox.critical(self, "自动配准失败", str(e))
+
     def _apply_filter(self, filter_name, **kwargs):
         if self.rs_data is None:
             QMessageBox.information(self, "提示", "请先加载遥感数据")
@@ -851,6 +1256,17 @@ class MainWindow(QMainWindow):
         dlg = SettingsDialog(self)
         if dlg.exec_():
             self._apply_styles()
+
+    def _open_usage_doc(self):
+        from PyQt5.QtGui import QDesktopServices
+        from PyQt5.QtCore import QUrl
+        from pathlib import Path
+
+        doc_path = Path(__file__).resolve().parents[2] / 'docs' / 'usage.md'
+        if doc_path.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(doc_path)))
+        else:
+            QMessageBox.information(self, "提示", f"未找到使用说明文件:\n{doc_path}")
 
     def _show_about(self):
         QMessageBox.about(self, "关于", "遥感地质学专业软件 v2.0\n面向矿床学遥感应用与地球化学分析")

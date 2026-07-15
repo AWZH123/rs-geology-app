@@ -296,6 +296,164 @@ class Workflow:
                 self._maybe_export(ctx, {'export': params.get(f'export_{i}', f'sam_endmember_{i}.tif')}, f'sam_{i}', angle)
                 self._maybe_export(ctx, {'export': params.get(f'export_binary_{i}', f'sam_endmember_{i}_binary.tif')}, f'sam_binary_{i}', binary)
 
+        elif op == 'cloud_mask':
+            if ctx.rs_data is None:
+                raise WorkflowError("云掩膜前必须先加载数据")
+            from ..core.preprocessing.cloud_mask import cloud_mask_summary
+            mask_kwargs = {}
+            for k in ['mask_cloud', 'mask_cloud_shadow', 'mask_snow',
+                      'mask_dilated_cloud', 'mask_cirrus', 'classes_to_mask']:
+                if k in params:
+                    mask_kwargs[k] = params[k]
+            new_rs = ctx.rs_data.apply_cloud_mask(**mask_kwargs)
+            ctx.rs_data = new_rs
+            summary = cloud_mask_summary(new_rs.get_cloud_mask())
+            ctx.set('cloud_mask_summary', summary)
+            logger.info(f"云掩膜完成: {summary}")
+
+        elif op == 'unify_resolution':
+            if ctx.rs_data is None:
+                raise WorkflowError("统一分辨率前必须先加载数据")
+            from ..core.preprocessing.registration import unify_bands_resolution
+            resolution = params.get('resolution')
+            if resolution is not None:
+                resolution = tuple(resolution)
+            ctx.rs_data = unify_bands_resolution(ctx.rs_data, resolution=resolution)
+
+        elif op == 'coregister':
+            if ctx.rs_data is None:
+                raise WorkflowError("自动配准前必须先加载数据")
+            from ..core.preprocessing.registration import auto_coregister
+            ref_band = params.get('ref_band')
+            band_names = params.get('band_names', ctx.rs_data.names)
+            ctx.rs_data = auto_coregister(
+                ctx.rs_data, ref_band_name=ref_band, band_names=band_names,
+                n_features=params.get('n_features', 500),
+                min_matches=params.get('min_matches', 10))
+
+        elif op == 'continuum_removal':
+            if ctx.rs_data is None:
+                raise WorkflowError("连续统去除前必须先加载数据")
+            from ..core.rs_algorithms.hyperspectral import continuum_removal, get_spectral_cube
+            band_names = params.get('band_names', ctx.rs_data.names)
+            cube, wavelengths, sorted_names = get_spectral_cube(ctx.rs_data, band_names)
+            cr = continuum_removal(cube, wavelengths)
+            ctx.set('continuum_removed', cr)
+            ctx.set('continuum_wavelengths', wavelengths)
+            ctx.set('continuum_band_names', sorted_names)
+            logger.info("连续统去除完成")
+
+        elif op == 'sff':
+            if ctx.rs_data is None:
+                raise WorkflowError("SFF 前必须先加载数据")
+            from ..core.rs_algorithms.hyperspectral import sff_from_rs
+            references = params.get('references', {})
+            if not references:
+                raise WorkflowError("SFF 步骤缺少 references 参数")
+            references = {k: np.array(v, dtype=np.float32) for k, v in references.items()}
+            band_names = params.get('band_names', ctx.rs_data.names)
+            results = sff_from_rs(ctx.rs_data, references, band_names=band_names,
+                                  continuum_remove=params.get('continuum_remove', True))
+            ctx.set('sff_results', results)
+            for ref_name, ref_res in results.items():
+                self._maybe_export(ctx, {'export': params.get(f'export_fit_{ref_name}')},
+                                   f'sff_fit_{ref_name}', ref_res['fit'])
+                self._maybe_export(ctx, {'export': params.get(f'export_rms_{ref_name}')},
+                                   f'sff_rms_{ref_name}', ref_res['rms'])
+
+        elif op == 'glcm_texture':
+            if ctx.rs_data is None:
+                raise WorkflowError("GLCM 纹理分析前必须先加载数据")
+            from ..core.rs_algorithms.texture import texture_features_for_rs
+            band_name = params.get('band_name') or ctx.rs_data.find_band_by_role('nir') or ctx.rs_data.names[0]
+            tex = texture_features_for_rs(
+                ctx.rs_data, band_name=band_name,
+                window_size=params.get('window_size', 7),
+                feature=params.get('feature', 'contrast'))
+            ctx.set(f"texture_{params.get('feature', 'contrast')}", tex)
+            self._maybe_export(ctx, params, 'texture', tex)
+
+        elif op == 'change_detection':
+            from ..core.rs_algorithms.change_detection import (
+                difference_change, ratio_change, cva_change, temporal_trend,
+                change_detection_summary)
+            method = params.get('method', 'difference')
+            images = params.get('images')
+            if images is None:
+                raise WorkflowError("change_detection 需要 images 参数")
+            if method == 'trend':
+                imgs = [np.array(img, dtype=np.float32) for img in images]
+                trend = temporal_trend(imgs)
+                ctx.set('change_trend', trend)
+            else:
+                before = np.array(images[0], dtype=np.float32)
+                after = np.array(images[1], dtype=np.float32)
+                threshold = params.get('threshold')
+                if method == 'difference':
+                    result = difference_change(before, after, threshold)
+                elif method == 'ratio':
+                    result = ratio_change(before, after, threshold)
+                elif method == 'cva':
+                    result = cva_change(before, after, threshold)
+                else:
+                    raise WorkflowError(f"未知变化检测方法: {method}")
+                ctx.set('change_map', result)
+                ctx.set('change_summary', change_detection_summary(result))
+                self._maybe_export(ctx, params, 'change', result)
+
+        elif op == 'wofe':
+            from ..core.ml.weights_of_evidence import wofe_pipeline
+            evidence_layers = params.get('evidence_layers')
+            deposits = params.get('deposits')
+            if evidence_layers is None or deposits is None:
+                raise WorkflowError("wofe 步骤需要 evidence_layers 和 deposits 参数")
+            evidence_layers = {k: np.array(v, dtype=np.float32) for k, v in evidence_layers.items()}
+            deposits = np.array(deposits, dtype=np.float32)
+            res = wofe_pipeline(evidence_layers, deposits,
+                                prior_prob=params.get('prior_prob', 0.5),
+                                min_contrast=params.get('min_contrast'))
+            ctx.set('wofe_result', res)
+            self._maybe_export(ctx, params, 'wofe_prediction', res['prediction'])
+
+        elif op == 'fuzzy':
+            from ..core.ml.fuzzy_logic import fuzzy_pipeline
+            evidence_layers = params.get('evidence_layers')
+            fuzzy_configs = params.get('fuzzy_configs')
+            if evidence_layers is None or fuzzy_configs is None:
+                raise WorkflowError("fuzzy 步骤需要 evidence_layers 和 fuzzy_configs 参数")
+            evidence_layers = {k: np.array(v, dtype=np.float32) for k, v in evidence_layers.items()}
+            res = fuzzy_pipeline(evidence_layers, fuzzy_configs,
+                                 operator=params.get('operator', 'gamma'),
+                                 weights=params.get('weights'),
+                                 gamma=params.get('gamma', 0.5))
+            ctx.set('fuzzy_result', res)
+            self._maybe_export(ctx, params, 'fuzzy_aggregated', res['aggregated'])
+
+        elif op == 'ahp':
+            from ..core.ml.ahp import ahp_pipeline
+            criteria = params.get('criteria')
+            comparisons = params.get('comparisons')
+            evidence_layers = params.get('evidence_layers')
+            if criteria is None or evidence_layers is None:
+                raise WorkflowError("ahp 步骤需要 criteria 和 evidence_layers 参数")
+            evidence_layers = {k: np.array(v, dtype=np.float32) for k, v in evidence_layers.items()}
+            res = ahp_pipeline(criteria, comparisons, evidence_layers,
+                               normalize_layers=params.get('normalize_layers', True))
+            ctx.set('ahp_result', res)
+            self._maybe_export(ctx, params, 'ahp_favorability', res['favorability'])
+
+        elif op == 'spatial_features':
+            from ..core.ml.spatial_features import build_spatial_feature_stack
+            shape = tuple(params.get('shape'))
+            features = params.get('features', [])
+            transform = None
+            if ctx.rs_data is not None:
+                transform = ctx.rs_data.profile.get('transform')
+            stack = build_spatial_feature_stack(shape, transform=transform, features=features)
+            ctx.set('spatial_features', stack)
+            for name, arr in stack.items():
+                self._maybe_export(ctx, {'export': params.get(f'export_{name}')}, name, arr)
+
         elif op == 'custom':
             # 自定义 Python 表达式，高级用户可用
             from ..core.rs_algorithms.band_math import safe_eval_expr
@@ -348,6 +506,9 @@ def list_available_ops() -> List[str]:
         'load_folder', 'load_simulated', 'toa_correction',
         'rgb_composite', 'false_color', 'index',
         'pca', 'mnf', 'crosta', 'alteration', 'lineament', 'sam',
+        'cloud_mask', 'unify_resolution', 'coregister',
+        'continuum_removal', 'sff', 'glcm_texture', 'change_detection',
+        'wofe', 'fuzzy', 'ahp', 'spatial_features',
         'custom',
     ]
 

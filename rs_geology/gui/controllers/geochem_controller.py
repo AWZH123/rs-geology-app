@@ -30,6 +30,13 @@ from ...core.geochem.anomaly import (
 logger = logging.getLogger('rs_geology')
 
 
+def _show_plot_nonblocking():
+    """在非 Agg 后端下显示 matplotlib 窗口，测试环境下静默跳过。"""
+    import matplotlib.pyplot as plt
+    if plt.get_backend().lower() != 'agg':
+        _show_plot_nonblocking()
+
+
 class GeochemController:
     def __init__(self, main_window):
         self.main_window = main_window
@@ -71,7 +78,7 @@ class GeochemController:
             plt.ylabel('MgO')
             plt.title('Harker 图 (SiO2-MgO)')
         plt.tight_layout()
-        plt.show(block=False)
+        _show_plot_nonblocking()
 
     def plot_ree(self):
         if self.main_window.geochem_df is None:
@@ -88,7 +95,7 @@ class GeochemController:
         plt.title(f'REE 配分图 ({std_name})')
         plt.yscale('log')
         plt.tight_layout()
-        plt.show(block=False)
+        _show_plot_nonblocking()
 
     def plot_spider(self):
         if self.main_window.geochem_df is None:
@@ -104,7 +111,7 @@ class GeochemController:
         plt.title('微量元素蛛网图')
         plt.yscale('log')
         plt.tight_layout()
-        plt.show(block=False)
+        _show_plot_nonblocking()
 
     # ---- 统计 ----
     def grade_stats(self):
@@ -256,7 +263,7 @@ class GeochemController:
         plt.yscale('log')
         plt.xscale('log')
         plt.tight_layout()
-        plt.show(block=False)
+        _show_plot_nonblocking()
 
     def _show_dataframe_table(self, df, title):
         dlg = QDialog(self.main_window)

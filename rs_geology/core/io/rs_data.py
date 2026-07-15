@@ -294,6 +294,9 @@ class RemoteSensingData:
         self.bandset = bandset
         self.source = source
         self._correction_history = []
+        self._qa_band = None
+        self._scl_band = None
+        self._cloud_mask = None
 
     # ---- 属性代理 ----
     @property
@@ -323,7 +326,45 @@ class RemoteSensingData:
         meta['bands'] = self.names
         meta['shape'] = self.shape
         meta['correction_history'] = self._correction_history
+        meta['has_qa_band'] = self._qa_band is not None
+        meta['has_scl_band'] = self._scl_band is not None
+        meta['has_cloud_mask'] = self._cloud_mask is not None
         return meta
+
+    # ---- 云掩膜 ----
+    def set_qa_band(self, qa_band: np.ndarray):
+        self._qa_band = qa_band
+
+    def set_scl_band(self, scl_band: np.ndarray):
+        self._scl_band = scl_band
+
+    def get_cloud_mask(self, **kwargs) -> Optional[np.ndarray]:
+        """
+        根据已加载的 QA_PIXEL 或 SCL 波段生成云掩膜。
+        True 表示可用/无云，False 表示被掩膜。
+        """
+        if self._cloud_mask is not None and not kwargs:
+            return self._cloud_mask
+        if self._qa_band is not None:
+            from ..preprocessing.cloud_mask import landsat_qa_mask
+            return landsat_qa_mask(self._qa_band, **kwargs)
+        if self._scl_band is not None:
+            from ..preprocessing.cloud_mask import sentinel2_scl_mask
+            return sentinel2_scl_mask(self._scl_band, **kwargs)
+        return None
+
+    def apply_cloud_mask(self, **kwargs) -> 'RemoteSensingData':
+        """应用云掩膜，返回新的 RemoteSensingData。"""
+        from ..preprocessing.cloud_mask import apply_mask, cloud_mask_summary
+        mask = self.get_cloud_mask(**kwargs)
+        if mask is None:
+            raise RuntimeError("当前数据未加载 QA_PIXEL 或 SCL 波段，无法应用云掩膜")
+        new_rs = apply_mask(self, mask)
+        new_rs._cloud_mask = mask.copy()
+        new_rs._qa_band = self._qa_band
+        new_rs._scl_band = self._scl_band
+        new_rs.record_correction('apply_cloud_mask', cloud_mask_summary(mask))
+        return new_rs
 
     # ---- 构造通用 profile ----
     def build_profile(self, count: int = 1, dtype=None, **kwargs) -> Dict:
@@ -518,7 +559,23 @@ class RemoteSensingData:
         if not band_files:
             raise FileNotFoundError(f"未在 {folder} 找到 Landsat 波段文件")
         bandset = BandSet(bands=band_files, infos=infos, profile=profile, metadata=meta)
-        return cls(bandset, source=source)
+        rs = cls(bandset, source=source)
+
+        # 尝试加载 QA_PIXEL 波段
+        qa_path = None
+        for pattern in ['*_QA_PIXEL.TIF', '*_QA_PIXEL.tif', '*_PIXEL_QA.TIF', '*_PIXEL_QA.tif']:
+            matches = list(folder.glob(pattern)) + list(folder.rglob(pattern))
+            if matches:
+                qa_path = matches[0]
+                break
+        if qa_path:
+            try:
+                qa_data, _, _, _ = _read_with_rasterio(qa_path)
+                rs.set_qa_band(qa_data.astype(np.uint16))
+                logger.info(f"已加载 Landsat QA_PIXEL: {qa_path}")
+            except Exception as e:
+                logger.warning(f"加载 QA_PIXEL 失败: {e}")
+        return rs
 
     @classmethod
     def from_sentinel2(cls, folder: Union[str, Path]):
@@ -552,7 +609,21 @@ class RemoteSensingData:
             raise FileNotFoundError(f"未在 {folder} 找到 Sentinel-2 波段文件")
         bandset = BandSet(bands=band_files, infos=infos, profile=profile,
                           metadata={'source': 'Sentinel-2', 'folder': str(folder)})
-        return cls(bandset, source='Sentinel-2 MSI')
+        rs = cls(bandset, source='Sentinel-2 MSI')
+
+        # 尝试加载 SCL 波段，并重采样到参考分辨率
+        scl_matches = list(folder.rglob('*SCL*.jp2')) + list(folder.rglob('*SCL*.tif')) + list(folder.rglob('*SCL*.TIF'))
+        if scl_matches:
+            try:
+                scl_data, scl_prof, _, _ = _read_with_rasterio(scl_matches[0])
+                if scl_data.shape != (profile['height'], profile['width']):
+                    from rasterio.warp import Resampling
+                    scl_data = reproject_match(scl_data, scl_prof, profile, resampling=Resampling.nearest)
+                rs.set_scl_band(scl_data.astype(np.uint8))
+                logger.info(f"已加载 Sentinel-2 SCL: {scl_matches[0]}")
+            except Exception as e:
+                logger.warning(f"加载 SCL 失败: {e}")
+        return rs
 
     @classmethod
     def from_multiband_file(cls, file_path: Union[str, Path],
@@ -795,14 +866,29 @@ class RemoteSensingData:
     # ---- 导出 ----
     def export_band(self, data: np.ndarray, path: Union[str, Path],
                     band_name: str = 'band', dtype=None):
-        """将单波段数组导出为 GeoTIFF，复用当前数据的 profile。"""
+        """
+        将数组导出为 GeoTIFF，复用当前数据的 profile。
+        支持单波段 (H, W) 或多波段 (H, W, C)。
+        """
         import rasterio
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         if dtype is None:
             dtype = data.dtype
-        profile = self.build_profile(count=1, dtype=dtype)
-        with rasterio.open(path, 'w', **profile) as dst:
-            dst.write(data.astype(dtype), 1)
-            dst.update_tags(name=band_name)
+
+        if data.ndim == 2:
+            profile = self.build_profile(count=1, dtype=dtype)
+            with rasterio.open(path, 'w', **profile) as dst:
+                dst.write(data.astype(dtype), 1)
+                dst.update_tags(name=band_name)
+        elif data.ndim == 3 and data.shape[-1] in (3, 4):
+            # RGB / RGBA
+            count = data.shape[-1]
+            profile = self.build_profile(count=count, dtype=dtype)
+            with rasterio.open(path, 'w', **profile) as dst:
+                for i in range(count):
+                    dst.write(data[..., i].astype(dtype), i + 1)
+                dst.update_tags(name=band_name)
+        else:
+            raise ValueError(f"不支持的导出数据维度: {data.shape}")
         return path

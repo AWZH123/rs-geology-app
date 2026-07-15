@@ -66,7 +66,8 @@ def _safe_eval_node(node: ast.AST, variables: Dict[str, np.ndarray]) -> Any:
             raise ValueError(f"不支持的运算符: {type(node.op).__name__}")
         left = _safe_eval_node(node.left, variables)
         right = _safe_eval_node(node.right, variables)
-        return _ALLOWED_BIN_OPS[type(node.op)](left, right)
+        with np.errstate(invalid='ignore', divide='ignore', over='ignore', under='ignore'):
+            return _ALLOWED_BIN_OPS[type(node.op)](left, right)
 
     if isinstance(node, ast.UnaryOp):
         if type(node.op) not in _ALLOWED_UNARY_OPS:
@@ -106,3 +107,24 @@ def safe_eval_expr(rs_data, expression: str, extra_vars: Dict[str, np.ndarray] =
     except Exception as e:
         logger.error(f"Band Math 表达式计算失败: {expression}, 错误: {e}")
         raise ValueError(f"表达式 '{expression}' 计算失败: {e}")
+
+
+def sample_line_profile(arr: np.ndarray, p1, p2, n_samples: int = None) -> Dict:
+    """
+    沿直线采样像元值。
+    p1, p2 为 (x, y) 像素坐标，返回 dict：{distance, values, coords}。
+    """
+    x0, y0 = p1
+    x1, y1 = p2
+    if n_samples is None:
+        n_samples = max(int(np.ceil(np.hypot(x1 - x0, y1 - y0))), 2)
+    t = np.linspace(0, 1, n_samples)
+    xs = np.clip(np.round(x0 + t * (x1 - x0)).astype(int), 0, arr.shape[1] - 1)
+    ys = np.clip(np.round(y0 + t * (y1 - y0)).astype(int), 0, arr.shape[0] - 1)
+    values = arr[ys, xs]
+    distances = np.linspace(0, np.hypot(x1 - x0, y1 - y0), n_samples)
+    return {
+        'distance': distances,
+        'values': np.asarray(values),
+        'coords': list(zip(xs.tolist(), ys.tolist())),
+    }
