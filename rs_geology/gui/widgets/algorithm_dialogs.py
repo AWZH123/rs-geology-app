@@ -15,6 +15,69 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt
 
 
+class FilterDialog(QDialog):
+    """滤波图层选择对话框。"""
+
+    def __init__(self, band_names: List[str], layer_names: List[str],
+                 filter_name: str, parent=None):
+        super().__init__(parent)
+        self.filter_name = filter_name
+        self.setWindowTitle(f"{filter_name} - 选择图层/波段")
+        self.resize(420, 360)
+        self._build_ui(band_names, layer_names)
+
+    def _build_ui(self, band_names, layer_names):
+        layout = QVBoxLayout(self)
+
+        source_group = QGroupBox("选择数据源")
+        source_layout = QVBoxLayout(source_group)
+        self.combo_source = QComboBox()
+        for name in band_names:
+            self.combo_source.addItem(f"波段: {name}", ('band', name))
+        for name in layer_names:
+            self.combo_source.addItem(f"图层: {name}", ('layer', name))
+        source_layout.addWidget(self.combo_source)
+        layout.addWidget(source_group)
+
+        param_group = QGroupBox("参数")
+        param_layout = QGridLayout(param_group)
+        self.param_widget = None
+
+        if self.filter_name == 'gaussian_filter':
+            param_layout.addWidget(QLabel("Sigma:"), 0, 0)
+            self.spin_sigma = QDoubleSpinBox()
+            self.spin_sigma.setRange(0.1, 10.0)
+            self.spin_sigma.setSingleStep(0.1)
+            self.spin_sigma.setValue(1.0)
+            param_layout.addWidget(self.spin_sigma, 0, 1)
+        elif self.filter_name in ('median_filter', 'mean_filter'):
+            param_layout.addWidget(QLabel("核大小:"), 0, 0)
+            self.spin_size = QSpinBox()
+            self.spin_size.setRange(3, 21)
+            self.spin_size.setSingleStep(2)
+            self.spin_size.setValue(3)
+            param_layout.addWidget(self.spin_size, 0, 1)
+        else:
+            param_layout.addWidget(QLabel("当前滤波器无额外参数"), 0, 0, 1, 2)
+
+        layout.addWidget(param_group)
+        layout.addStretch()
+
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+
+    def get_params(self) -> Dict:
+        source_type, source_name = self.combo_source.currentData()
+        params = {'source_type': source_type, 'source_name': source_name}
+        if self.filter_name == 'gaussian_filter':
+            params['sigma'] = self.spin_sigma.value()
+        elif self.filter_name in ('median_filter', 'mean_filter'):
+            params['size'] = self.spin_size.value()
+        return params
+
+
 class _AlgorithmDialog(QDialog):
     """参数对话框基类。"""
 

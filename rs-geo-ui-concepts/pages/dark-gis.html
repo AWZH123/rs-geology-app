@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>遥感地质学专业软件 — 深色 GIS 风格</title>
+    <style id="theme-vars">
+/* Remote Sensing Geology — UI Design Concept Brand CSS */
+/* Brand prefix: rsgeo */
+
+:root {
+  /* Core palette — earth science inspired */
+  --rsgeo-background: #1a1f2e;
+  --rsgeo-foreground: #e8ecf4;
+  --rsgeo-card: #242b3d;
+  --rsgeo-card-foreground: #e8ecf4;
+  --rsgeo-popover: #2d3548;
+  --rsgeo-popover-foreground: #e8ecf4;
+  --rsgeo-primary: #4a9bd9;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #6b7a94;
+  --rsgeo-muted-foreground: #c0c9d8;
+  --rsgeo-border: #353e52;
+  --rsgeo-input: #2a3246;
+  --rsgeo-ring: #4a9bd9;
+
+  /* Semantic state colors */
+  --rsgeo-state-success: #34d399;
+  --rsgeo-state-warning: #fbbf24;
+  --rsgeo-state-error: #f87171;
+  --rsgeo-state-info: #60a5fa;
+
+  /* Radius scale */
+  --rsgeo-radius-sm: 4px;
+  --rsgeo-radius-md: 8px;
+  --rsgeo-radius-lg: 12px;
+  --rsgeo-radius-xl: 16px;
+
+  /* Typography */
+  --rsgeo-font-sans: "PingFang SC", "Source Han Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --rsgeo-font-mono: "JetBrains Mono", "Fira Code", "SF Mono", monospace;
+}
+
+/* Light variant for scheme 2 */
+.light {
+  --rsgeo-background: #f7f8fa;
+  --rsgeo-foreground: #1a1f2e;
+  --rsgeo-card: #ffffff;
+  --rsgeo-card-foreground: #1a1f2e;
+  --rsgeo-popover: #ffffff;
+  --rsgeo-popover-foreground: #1a1f2e;
+  --rsgeo-primary: #2d7cba;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #e5e8ed;
+  --rsgeo-muted-foreground: #6b7a94;
+  --rsgeo-border: #dce1e8;
+  --rsgeo-input: #f0f2f5;
+  --rsgeo-ring: #2d7cba;
+}
+
+/* Semantic fallback tokens */
+@theme inline {
+  --color-background: var(--rsgeo-background);
+  --color-foreground: var(--rsgeo-foreground);
+  --color-card: var(--rsgeo-card);
+  --color-card-foreground: var(--rsgeo-card-foreground);
+  --color-popover: var(--rsgeo-popover);
+  --color-popover-foreground: var(--rsgeo-popover-foreground);
+  --color-primary: var(--rsgeo-primary);
+  --color-primary-foreground: var(--rsgeo-primary-foreground);
+  --color-muted: var(--rsgeo-muted);
+  --color-muted-foreground: var(--rsgeo-muted-foreground);
+  --color-border: var(--rsgeo-border);
+  --color-input: var(--rsgeo-input);
+  --color-ring: var(--rsgeo-ring);
+  --radius-sm: var(--rsgeo-radius-sm);
+  --radius-md: var(--rsgeo-radius-md);
+  --radius-lg: var(--rsgeo-radius-lg);
+  --radius-xl: var(--rsgeo-radius-xl);
+}
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-background: var(--rsgeo-background);
+    --color-foreground: var(--rsgeo-foreground);
+    --color-card: var(--rsgeo-card);
+    --color-card-foreground: var(--rsgeo-card-foreground);
+    --color-popover: var(--rsgeo-popover);
+    --color-popover-foreground: var(--rsgeo-popover-foreground);
+    --color-primary: var(--rsgeo-primary);
+    --color-primary-foreground: var(--rsgeo-primary-foreground);
+    --color-muted: var(--rsgeo-muted);
+    --color-muted-foreground: var(--rsgeo-muted-foreground);
+    --color-border: var(--rsgeo-border);
+    --color-input: var(--rsgeo-input);
+    --color-ring: var(--rsgeo-ring);
+    --radius-sm: var(--rsgeo-radius-sm);
+    --radius-md: var(--rsgeo-radius-md);
+    --radius-lg: var(--rsgeo-radius-lg);
+    --radius-xl: var(--rsgeo-radius-xl);
+  }
+  @layer base {
+    body { background: var(--rsgeo-background); color: var(--rsgeo-foreground); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style id="semantic-token-fallback">
+      .bg-background { background-color: var(--rsgeo-background); }
+      .text-background { color: var(--rsgeo-background); }
+      .border-background { border-color: var(--rsgeo-background); }
+      .ring-background { --tw-ring-color: var(--rsgeo-background); }
+      .bg-foreground { background-color: var(--rsgeo-foreground); }
+      .text-foreground { color: var(--rsgeo-foreground); }
+      .border-foreground { border-color: var(--rsgeo-foreground); }
+      .ring-foreground { --tw-ring-color: var(--rsgeo-foreground); }
+      .bg-card { background-color: var(--rsgeo-card); }
+      .text-card { color: var(--rsgeo-card); }
+      .border-card { border-color: var(--rsgeo-card); }
+      .ring-card { --tw-ring-color: var(--rsgeo-card); }
+      .bg-card-foreground { background-color: var(--rsgeo-card-foreground); }
+      .text-card-foreground { color: var(--rsgeo-card-foreground); }
+      .border-card-foreground { border-color: var(--rsgeo-card-foreground); }
+      .ring-card-foreground { --tw-ring-color: var(--rsgeo-card-foreground); }
+      .bg-popover { background-color: var(--rsgeo-popover); }
+      .text-popover { color: var(--rsgeo-popover); }
+      .border-popover { border-color: var(--rsgeo-popover); }
+      .ring-popover { --tw-ring-color: var(--rsgeo-popover); }
+      .bg-popover-foreground { background-color: var(--rsgeo-popover-foreground); }
+      .text-popover-foreground { color: var(--rsgeo-popover-foreground); }
+      .border-popover-foreground { border-color: var(--rsgeo-popover-foreground); }
+      .ring-popover-foreground { --tw-ring-color: var(--rsgeo-popover-foreground); }
+      .bg-primary { background-color: var(--rsgeo-primary); }
+      .text-primary { color: var(--rsgeo-primary); }
+      .border-primary { border-color: var(--rsgeo-primary); }
+      .ring-primary { --tw-ring-color: var(--rsgeo-primary); }
+      .bg-primary-foreground { background-color: var(--rsgeo-primary-foreground); }
+      .text-primary-foreground { color: var(--rsgeo-primary-foreground); }
+      .border-primary-foreground { border-color: var(--rsgeo-primary-foreground); }
+      .ring-primary-foreground { --tw-ring-color: var(--rsgeo-primary-foreground); }
+      .bg-muted { background-color: var(--rsgeo-muted); }
+      .text-muted { color: var(--rsgeo-muted); }
+      .border-muted { border-color: var(--rsgeo-muted); }
+      .ring-muted { --tw-ring-color: var(--rsgeo-muted); }
+      .bg-muted-foreground { background-color: var(--rsgeo-muted-foreground); }
+      .text-muted-foreground { color: var(--rsgeo-muted-foreground); }
+      .border-muted-foreground { border-color: var(--rsgeo-muted-foreground); }
+      .ring-muted-foreground { --tw-ring-color: var(--rsgeo-muted-foreground); }
+      .bg-border { background-color: var(--rsgeo-border); }
+      .text-border { color: var(--rsgeo-border); }
+      .border-border { border-color: var(--rsgeo-border); }
+      .ring-border { --tw-ring-color: var(--rsgeo-border); }
+      .bg-input { background-color: var(--rsgeo-input); }
+      .text-input { color: var(--rsgeo-input); }
+      .border-input { border-color: var(--rsgeo-input); }
+      .ring-input { --tw-ring-color: var(--rsgeo-input); }
+      .bg-ring { background-color: var(--rsgeo-ring); }
+      .text-ring { color: var(--rsgeo-ring); }
+      .border-ring { border-color: var(--rsgeo-ring); }
+      .ring-ring { --tw-ring-color: var(--rsgeo-ring); }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+    <main>
+    </main>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

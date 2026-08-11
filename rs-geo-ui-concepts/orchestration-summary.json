@@ -1,0 +1,35 @@
+{
+  "project": {
+    "name": "遥感地质 UI 概念设计",
+    "deviceType": "desktop",
+    "designRead": "desktop GIS app / geoscientists / professional data-dense / high density / avoid neon futuristic glow",
+    "designDials": {
+      "layoutVariance": 2,
+      "motionIntensity": 1,
+      "visualDensity": 4
+    },
+    "creativeRecipe": {
+      "businessTone": "professional geoscience tool",
+      "layoutArchetype": "three-panel desktop GIS workstation",
+      "visualSignature": "map-canvas-centric with dense side tools",
+      "densityTarget": "dense",
+      "avoidOneThing": "futuristic neon glow effects"
+    },
+    "cssPreflightEvidence": {
+      "applies": true,
+      "status": "passed",
+      "command": "node /Users/awzh/.trae-cn/builtin/design/default/skills/solo-design/script/fill-html-head.mjs /Users/awzh/Code/遥感地质程序设计/rs-geo-ui-concepts/colors_and_type.css /Users/awzh/Code/遥感地质程序设计/rs-geo-ui-concepts/.preflight/preflight.html --title=\"Preflight\" --lang=\"zh-CN\" --prefix=\"rsgeo\"",
+      "brandPrefix": "rsgeo",
+      "checks": {
+        "themeVars": "present",
+        "semanticTokenFallback": "present",
+        "themeInline": "present",
+        "tailwindCdn": "present",
+        "htmlClass": "present",
+        "semanticMappings": "resolved"
+      },
+      "retryCount": 0,
+      "blockingReason": null
+    }
+  }
+}

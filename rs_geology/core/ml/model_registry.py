@@ -319,20 +319,31 @@ def create_estimator(key: str, params: Optional[Dict[str, Any]] = None,
     """
     根据模型 key 和参数字典创建估计器实例。
     会自动处理随机种子、必要时的概率输出，以及 MLP 隐藏层字符串解析。
+    当可选依赖（xgboost/lightgbm）未安装时，自动回退到 RandomForest，
+    并过滤为 RandomForest 支持的参数。
     """
     spec = get_model_spec(key)
-    if spec.optional_package:
-        try:
-            __import__(spec.optional_package)
-        except ImportError as e:
-            raise ImportError(
-                f"模型 {spec.name} 需要安装 {spec.optional_package}: "
-                f"pip install {spec.optional_package}"
-            ) from e
 
     effective_params = spec.get_defaults().copy()
     if params:
         effective_params.update(params)
+
+    if spec.optional_package:
+        try:
+            __import__(spec.optional_package)
+        except ImportError:
+            logger.warning(
+                f"模型 {spec.name} 需要安装 {spec.optional_package}，"
+                f"当前未安装，已自动回退到 RandomForest。"
+            )
+            spec = get_model_spec('random_forest')
+            rf_defaults = spec.get_defaults()
+            # 保留用户传入且 RandomForest 支持的参数，其余使用 RF 默认值
+            effective_params = {
+                **rf_defaults,
+                **{k: v for k, v in effective_params.items() if k in rf_defaults}
+            }
+            effective_params['random_state'] = random_state
 
     # 确保随机种子一致
     if spec.get_param('random_state') is not None:

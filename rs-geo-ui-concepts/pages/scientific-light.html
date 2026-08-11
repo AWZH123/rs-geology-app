@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>遥感地质专业软件 — 科学仪器风格</title>
+    <style id="theme-vars">
+/* Remote Sensing Geology — UI Design Concept Brand CSS */
+/* Brand prefix: rsgeo */
+
+:root {
+  /* Core palette — earth science inspired */
+  --rsgeo-background: #1a1f2e;
+  --rsgeo-foreground: #e8ecf4;
+  --rsgeo-card: #242b3d;
+  --rsgeo-card-foreground: #e8ecf4;
+  --rsgeo-popover: #2d3548;
+  --rsgeo-popover-foreground: #e8ecf4;
+  --rsgeo-primary: #4a9bd9;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #6b7a94;
+  --rsgeo-muted-foreground: #c0c9d8;
+  --rsgeo-border: #353e52;
+  --rsgeo-input: #2a3246;
+  --rsgeo-ring: #4a9bd9;
+
+  /* Semantic state colors */
+  --rsgeo-state-success: #34d399;
+  --rsgeo-state-warning: #fbbf24;
+  --rsgeo-state-error: #f87171;
+  --rsgeo-state-info: #60a5fa;
+
+  /* Radius scale */
+  --rsgeo-radius-sm: 4px;
+  --rsgeo-radius-md: 8px;
+  --rsgeo-radius-lg: 12px;
+  --rsgeo-radius-xl: 16px;
+
+  /* Typography */
+  --rsgeo-font-sans: "PingFang SC", "Source Han Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --rsgeo-font-mono: "JetBrains Mono", "Fira Code", "SF Mono", monospace;
+}
+
+/* Light variant for scheme 2 */
+.light {
+  --rsgeo-background: #f7f8fa;
+  --rsgeo-foreground: #1a1f2e;
+  --rsgeo-card: #ffffff;
+  --rsgeo-card-foreground: #1a1f2e;
+  --rsgeo-popover: #ffffff;
+  --rsgeo-popover-foreground: #1a1f2e;
+  --rsgeo-primary: #2d7cba;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #e5e8ed;
+  --rsgeo-muted-foreground: #6b7a94;
+  --rsgeo-border: #dce1e8;
+  --rsgeo-input: #f0f2f5;
+  --rsgeo-ring: #2d7cba;
+}
+
+/* Semantic fallback tokens */
+@theme inline {
+  --color-background: var(--rsgeo-background);
+  --color-foreground: var(--rsgeo-foreground);
+  --color-card: var(--rsgeo-card);
+  --color-card-foreground: var(--rsgeo-card-foreground);
+  --color-popover: var(--rsgeo-popover);
+  --color-popover-foreground: var(--rsgeo-popover-foreground);
+  --color-primary: var(--rsgeo-primary);
+  --color-primary-foreground: var(--rsgeo-primary-foreground);
+  --color-muted: var(--rsgeo-muted);
+  --color-muted-foreground: var(--rsgeo-muted-foreground);
+  --color-border: var(--rsgeo-border);
+  --color-input: var(--rsgeo-input);
+  --color-ring: var(--rsgeo-ring);
+  --radius-sm: var(--rsgeo-radius-sm);
+  --radius-md: var(--rsgeo-radius-md);
+  --radius-lg: var(--rsgeo-radius-lg);
+  --radius-xl: var(--rsgeo-radius-xl);
+}
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-background: var(--rsgeo-background);
+    --color-foreground: var(--rsgeo-foreground);
+    --color-card: var(--rsgeo-card);
+    --color-card-foreground: var(--rsgeo-card-foreground);
+    --color-popover: var(--rsgeo-popover);
+    --color-popover-foreground: var(--rsgeo-popover-foreground);
+    --color-primary: var(--rsgeo-primary);
+    --color-primary-foreground: var(--rsgeo-primary-foreground);
+    --color-muted: var(--rsgeo-muted);
+    --color-muted-foreground: var(--rsgeo-muted-foreground);
+    --color-border: var(--rsgeo-border);
+    --color-input: var(--rsgeo-input);
+    --color-ring: var(--rsgeo-ring);
+    --radius-sm: var(--rsgeo-radius-sm);
+    --radius-md: var(--rsgeo-radius-md);
+    --radius-lg: var(--rsgeo-radius-lg);
+    --radius-xl: var(--rsgeo-radius-xl);
+  }
+  @layer base {
+    body { background: var(--rsgeo-background); color: var(--rsgeo-foreground); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style id="semantic-token-fallback">
+      .bg-background { background-color: var(--rsgeo-background); }
+      .text-background { color: var(--rsgeo-background); }
+      .border-background { border-color: var(--rsgeo-background); }
+      .ring-background { --tw-ring-color: var(--rsgeo-background); }
+      .bg-foreground { background-color: var(--rsgeo-foreground); }
+      .text-foreground { color: var(--rsgeo-foreground); }
+      .border-foreground { border-color: var(--rsgeo-foreground); }
+      .ring-foreground { --tw-ring-color: var(--rsgeo-foreground); }
+      .bg-card { background-color: var(--rsgeo-card); }
+      .text-card { color: var(--rsgeo-card); }
+      .border-card { border-color: var(--rsgeo-card); }
+      .ring-card { --tw-ring-color: var(--rsgeo-card); }
+      .bg-card-foreground { background-color: var(--rsgeo-card-foreground); }
+      .text-card-foreground { color: var(--rsgeo-card-foreground); }
+      .border-card-foreground { border-color: var(--rsgeo-card-foreground); }
+      .ring-card-foreground { --tw-ring-color: var(--rsgeo-card-foreground); }
+      .bg-popover { background-color: var(--rsgeo-popover); }
+      .text-popover { color: var(--rsgeo-popover); }
+      .border-popover { border-color: var(--rsgeo-popover); }
+      .ring-popover { --tw-ring-color: var(--rsgeo-popover); }
+      .bg-popover-foreground { background-color: var(--rsgeo-popover-foreground); }
+      .text-popover-foreground { color: var(--rsgeo-popover-foreground); }
+      .border-popover-foreground { border-color: var(--rsgeo-popover-foreground); }
+      .ring-popover-foreground { --tw-ring-color: var(--rsgeo-popover-foreground); }
+      .bg-primary { background-color: var(--rsgeo-primary); }
+      .text-primary { color: var(--rsgeo-primary); }
+      .border-primary { border-color: var(--rsgeo-primary); }
+      .ring-primary { --tw-ring-color: var(--rsgeo-primary); }
+      .bg-primary-foreground { background-color: var(--rsgeo-primary-foreground); }
+      .text-primary-foreground { color: var(--rsgeo-primary-foreground); }
+      .border-primary-foreground { border-color: var(--rsgeo-primary-foreground); }
+      .ring-primary-foreground { --tw-ring-color: var(--rsgeo-primary-foreground); }
+      .bg-muted { background-color: var(--rsgeo-muted); }
+      .text-muted { color: var(--rsgeo-muted); }
+      .border-muted { border-color: var(--rsgeo-muted); }
+      .ring-muted { --tw-ring-color: var(--rsgeo-muted); }
+      .bg-muted-foreground { background-color: var(--rsgeo-muted-foreground); }
+      .text-muted-foreground { color: var(--rsgeo-muted-foreground); }
+      .border-muted-foreground { border-color: var(--rsgeo-muted-foreground); }
+      .ring-muted-foreground { --tw-ring-color: var(--rsgeo-muted-foreground); }
+      .bg-border { background-color: var(--rsgeo-border); }
+      .text-border { color: var(--rsgeo-border); }
+      .border-border { border-color: var(--rsgeo-border); }
+      .ring-border { --tw-ring-color: var(--rsgeo-border); }
+      .bg-input { background-color: var(--rsgeo-input); }
+      .text-input { color: var(--rsgeo-input); }
+      .border-input { border-color: var(--rsgeo-input); }
+      .ring-input { --tw-ring-color: var(--rsgeo-input); }
+      .bg-ring { background-color: var(--rsgeo-ring); }
+      .text-ring { color: var(--rsgeo-ring); }
+      .border-ring { border-color: var(--rsgeo-ring); }
+      .ring-ring { --tw-ring-color: var(--rsgeo-ring); }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+    <!-- Teal-green scientific instrument overrides -->
+    <style id="scientific-teal-overrides">
+      .light {
+        --rsgeo-primary: #0d9488;
+        --rsgeo-primary-foreground: #ffffff;
+        --rsgeo-ring: #0d9488;
+        --rsgeo-border: #e2e5ea;
+        --rsgeo-input: #f0f2f5;
+        --rsgeo-muted: #eaecef;
+        --rsgeo-muted-foreground: #6b7a94;
+      }
+      body {
+        font-family: var(--rsgeo-font-sans);
+        overflow: hidden;
+        height: 100vh;
+        letter-spacing: -0.01em;
+      }
+      .mono-data {
+        font-family: var(--rsgeo-font-mono);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+      }
+      .instrument-card {
+        background: var(--rsgeo-card);
+        border: 1px solid var(--rsgeo-border);
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+      }
+      .pill-active {
+        background: #0d9488;
+        color: #ffffff;
+        border-radius: 20px;
+        padding: 5px 16px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .pill-inactive {
+        background: transparent;
+        color: var(--rsgeo-muted-foreground);
+        border-radius: 20px;
+        padding: 5px 16px;
+        font-size: 12px;
+        font-weight: 450;
+      }
+      .pill-inactive:hover {
+        background: var(--rsgeo-muted);
+        color: var(--rsgeo-foreground);
+      }
+      .toggle-on {
+        width: 32px; height: 18px;
+        background: #0d9488;
+        border-radius: 9px;
+        position: relative;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .toggle-on::after {
+        content: '';
+        width: 14px; height: 14px;
+        background: #fff;
+        border-radius: 50%;
+        position: absolute;
+        top: 2px; right: 2px;
+      }
+      .toggle-off {
+        width: 32px; height: 18px;
+        background: var(--rsgeo-muted);
+        border-radius: 9px;
+        position: relative;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .toggle-off::after {
+        content: '';
+        width: 14px; height: 14px;
+        background: #fff;
+        border-radius: 50%;
+        position: absolute;
+        top: 2px; left: 2px;
+      }
+      .tool-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 8px 6px;
+        border-radius: 8px;
+        border: 1px solid var(--rsgeo-border);
+        background: var(--rsgeo-card);
+        cursor: pointer;
+        transition: all 0.15s ease;
+        flex: 1;
+        min-width: 0;
+      }
+      .tool-btn:hover {
+        border-color: #0d9488;
+        box-shadow: 0 0 0 2px rgba(13,148,136,0.08);
+      }
+      .tool-btn svg {
+        width: 18px; height: 18px;
+        color: #0d9488;
+      }
+      .tool-btn span {
+        font-size: 10px;
+        color: var(--rsgeo-muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+        text-align: center;
+      }
+      .dropdown-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+      }
+      .dropdown-row select {
+        flex: 1;
+        height: 30px;
+        padding: 0 8px;
+        background: var(--rsgeo-input);
+        border: 1px solid var(--rsgeo-border);
+        border-radius: 6px;
+        font-size: 12px;
+        color: var(--rsgeo-foreground);
+        font-family: var(--rsgeo-font-sans);
+        outline: none;
+        -webkit-appearance: none;
+        appearance: none;
+        cursor: pointer;
+      }
+      .dropdown-row label {
+        font-size: 12px;
+        color: var(--rsgeo-muted-foreground);
+        white-space: nowrap;
+        min-width: 32px;
+      }
+      .satellite-canvas {
+        background:
+          linear-gradient(135deg, #1a3a2e 0%, #2d5a3f 12%, #4a7a56 18%, #3d6b4a 25%, #5a8a66 32%,
+          #8aaa72 38%, #a0b87a 42%, #7a9a62 48%, #b8a868 52%, #c0a058 56%, #a09050 60%,
+          #7a8a5a 66%, #5a7a4e 72%, #4a6a42 78%, #3a5a38 84%, #2d4a30 90%, #1a3a28 100%);
+        position: relative;
+        overflow: hidden;
+      }
+      .satellite-canvas::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          repeating-linear-gradient(0deg, transparent, transparent 38px, rgba(255,255,255,0.06) 38px, rgba(255,255,255,0.06) 40px),
+          repeating-linear-gradient(90deg, transparent, transparent 38px, rgba(255,255,255,0.04) 38px, rgba(255,255,255,0.04) 40px);
+      }
+      .satellite-canvas::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(ellipse at 25% 30%, rgba(180,200,140,0.25) 0%, transparent 50%),
+          radial-gradient(ellipse at 65% 60%, rgba(140,120,80,0.3) 0%, transparent 40%),
+          radial-gradient(ellipse at 80% 20%, rgba(90,140,90,0.2) 0%, transparent 35%),
+          radial-gradient(ellipse at 40% 75%, rgba(160,140,100,0.2) 0%, transparent 30%);
+      }
+      .log-entry {
+        font-family: var(--rsgeo-font-mono);
+        font-size: 11px;
+        line-height: 1.7;
+        color: var(--rsgeo-muted-foreground);
+      }
+      .log-entry .log-time {
+        color: #0d9488;
+        margin-right: 8px;
+      }
+      .section-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--rsgeo-foreground);
+        letter-spacing: -0.02em;
+      }
+      .section-header svg {
+        width: 14px; height: 14px;
+        color: #0d9488;
+      }
+    </style>
+</head>
+<body class="h-screen overflow-hidden" style="background:#f7f8fa; color:#1a1f2e; font-family:'PingFang SC','Source Han Sans SC','Noto Sans CJK SC',system-ui,sans-serif;">
+    <main class="flex flex-col h-screen" style="width:100vw; height:100vh; overflow:hidden;">
+
+        <!-- ====== TOP MENUBAR ====== -->
+        <header class="flex items-center justify-between px-4 bg-white" style="height:44px; border-bottom:1px solid var(--rsgeo-border); flex-shrink:0;">
+            <!-- Left: Logo + App name -->
+            <div class="flex items-center gap-3">
+                <div class="flex items-center gap-1.5">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                    <span style="font-size:13px; font-weight:600; color:#1a1f2e; letter-spacing:-0.03em;">GeoSpectra</span>
+                </div>
+                <div style="width:1px; height:20px; background:var(--rsgeo-border); margin:0 4px;"></div>
+                <!-- Nav pill tabs -->
+                <nav class="flex items-center gap-1" style="background:var(--rsgeo-muted); border-radius:22px; padding:3px;">
+                    <div class="pill-active">文件</div>
+                    <div class="pill-inactive">编辑</div>
+                    <div class="pill-inactive">视图</div>
+                    <div class="pill-inactive">处理</div>
+                    <div class="pill-inactive">分析</div>
+                    <div class="pill-inactive">工具</div>
+                    <div class="pill-inactive">帮助</div>
+                </nav>
+            </div>
+            <!-- Right: Status indicators + settings -->
+            <div class="flex items-center gap-3">
+                <span class="mono-data" style="color:var(--rsgeo-muted-foreground); font-size:10px;">v2.4.1</span>
+                <div style="width:1px; height:16px; background:var(--rsgeo-border);"></div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+        </header>
+
+        <!-- ====== MAIN CONTENT AREA ====== -->
+        <div class="flex flex-1" style="overflow:hidden; min-height:0;">
+
+            <!-- ====== LEFT PANEL (340px) ====== -->
+            <aside class="flex flex-col" style="width:340px; flex-shrink:0; background:#f7f8fa; border-right:1px solid var(--rsgeo-border); overflow:hidden;">
+                <!-- Left Panel Tab Bar (Segmented Control) -->
+                <div class="flex items-center px-3 pt-3 pb-2" style="flex-shrink:0;">
+                    <div class="flex items-center gap-1 w-full" style="background:var(--rsgeo-muted); border-radius:22px; padding:3px;">
+                        <div class="pill-active text-center flex-1">遥感</div>
+                        <div class="pill-inactive text-center flex-1">地球化学</div>
+                        <div class="pill-inactive text-center flex-1">成矿预测</div>
+                    </div>
+                </div>
+
+                <!-- Left Panel Scrollable Content -->
+                <div class="flex-1 overflow-y-auto px-3 pb-3" style="display:flex; flex-direction:column; gap:10px;">
+
+                    <!-- Card: 数据源 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                            <span>数据源</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <div class="tool-btn">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                                <span>打开影像</span>
+                            </div>
+                            <div class="tool-btn">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                <span>导入矢量</span>
+                            </div>
+                            <div class="tool-btn">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                <span>导入DEM</span>
+                            </div>
+                            <div class="tool-btn">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                <span>在线数据</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card: 彩色合成 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                            <span>彩色合成</span>
+                        </div>
+                        <div class="dropdown-row">
+                            <label style="color:#ef4444; font-weight:500;">R</label>
+                            <select>
+                                <option>Band 5 (0.76-0.90 um)</option>
+                                <option>Band 4</option>
+                                <option>Band 3</option>
+                            </select>
+                        </div>
+                        <div class="dropdown-row">
+                            <label style="color:#22c55e; font-weight:500;">G</label>
+                            <select>
+                                <option>Band 4 (0.63-0.69 um)</option>
+                                <option>Band 3</option>
+                                <option>Band 2</option>
+                            </select>
+                        </div>
+                        <div class="dropdown-row">
+                            <label style="color:#3b82f6; font-weight:500;">B</label>
+                            <select>
+                                <option>Band 3 (0.52-0.60 um)</option>
+                                <option>Band 2</option>
+                                <option>Band 1</option>
+                            </select>
+                        </div>
+                        <div style="margin-top:8px;">
+                            <div class="flex items-center gap-2" style="font-size:11px; color:var(--rsgeo-muted-foreground);">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><line x1="6" x2="6" y1="10" y2="10"/><line x1="10" x2="10" y1="10" y2="10"/><line x1="14" x2="14" y1="10" y2="10"/></svg>
+                                <span>标准假彩色 (543)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card: 指数计算 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                            <span>指数计算</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5">
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <span>NDVI 归一化植被指数</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <span>NDWI 水体指数</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <span>PC2 黏土矿物</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <span>铁染指数 Ferric iron</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                        </div>
+                        <div style="margin-top:10px;">
+                            <button style="width:100%; height:30px; background:#0d9488; color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:500; cursor:pointer; font-family:var(--rsgeo-font-sans);">+ 自定义指数</button>
+                        </div>
+                    </div>
+
+                    <!-- Card: 增强处理 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                            <span>增强处理</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5">
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <div class="flex items-center gap-2">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                                    <span>拉伸增强</span>
+                                </div>
+                                <span style="font-size:10px; color:var(--rsgeo-muted-foreground);">2% 线性</span>
+                            </div>
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <div class="flex items-center gap-2">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M18 6H9a3 3 0 1 0 0 6h6a3 3 0 1 1 0 6H6"/></svg>
+                                    <span>滤波处理</span>
+                                </div>
+                                <span style="font-size:10px; color:var(--rsgeo-muted-foreground);">中值 3x3</span>
+                            </div>
+                            <div class="flex items-center justify-between px-2.5 py-2 rounded-lg" style="background:var(--rsgeo-input); font-size:12px;">
+                                <div class="flex items-center gap-2">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="3" x2="21" y1="9" y2="9"/><line x1="9" x2="9" y1="21" y2="9"/></svg>
+                                    <span>PCA 主成分分析</span>
+                                </div>
+                                <span style="font-size:10px; color:var(--rsgeo-muted-foreground);">6 bands</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </aside>
+
+            <!-- ====== CENTER CANVAS AREA ====== -->
+            <section class="flex flex-col flex-1" style="min-width:0; overflow:hidden;">
+                <!-- Canvas Toolbar -->
+                <div class="flex items-center justify-between px-3" style="height:36px; background:white; border-bottom:1px solid var(--rsgeo-border); flex-shrink:0;">
+                    <div class="flex items-center gap-1">
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; background:rgba(13,148,136,0.08);">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="m13 13 6 6"/></svg>
+                        </div>
+                        <div style="width:1px; height:18px; background:var(--rsgeo-border); margin:0 4px;"></div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                        </div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.3-4.3"/><circle cx="11" cy="11" r="8"/></svg>
+                        </div>
+                        <div style="width:1px; height:18px; background:var(--rsgeo-border); margin:0 4px;"></div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+                        </div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/><line x1="5" x2="5" y1="5" y2="19"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+                        </div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span style="font-size:11px; color:var(--rsgeo-muted-foreground);">比例 1:50,000</span>
+                        <div style="width:1px; height:16px; background:var(--rsgeo-border);"></div>
+                        <div style="width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:6px; cursor:pointer;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="9" x2="9" y1="3" y2="21"/></svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Satellite Canvas -->
+                <div class="flex-1 relative" style="overflow:hidden; background:#e8ece9;">
+                    <!-- Satellite false-color view -->
+                    <div class="satellite-canvas absolute inset-0">
+                        <!-- Grid overlay for instrument feel -->
+                        <svg class="absolute inset-0 w-full h-full" style="opacity:0.12;" preserveAspectRatio="none">
+                            <defs>
+                                <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                                    <path d="M 40 0 L 0 0 0 40" fill="none" stroke="white" stroke-width="0.5"/>
+                                </pattern>
+                            </defs>
+                            <rect width="100%" height="100%" fill="url(#grid)"/>
+                        </svg>
+                    </div>
+                    <!-- Crosshair overlay -->
+                    <svg class="absolute inset-0 w-full h-full" style="pointer-events:none;">
+                        <line x1="50%" y1="0" x2="50%" y2="100%" stroke="rgba(255,255,255,0.25)" stroke-width="0.5" stroke-dasharray="4,4"/>
+                        <line x1="0" y1="50%" x2="100%" y2="50%" stroke="rgba(255,255,255,0.25)" stroke-width="0.5" stroke-dasharray="4,4"/>
+                        <circle cx="50%" cy="50%" r="40" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="0.5"/>
+                    </svg>
+                    <!-- Scale bar -->
+                    <div class="absolute" style="bottom:12px; left:16px; display:flex; align-items:center; gap:6px;">
+                        <div style="width:80px; height:2px; background:white; position:relative;">
+                            <div style="position:absolute; left:0; top:-3px; width:1px; height:8px; background:white;"></div>
+                            <div style="position:absolute; right:0; top:-3px; width:1px; height:8px; background:white;"></div>
+                        </div>
+                        <span style="font-size:10px; color:rgba(255,255,255,0.8); font-family:var(--rsgeo-font-mono);">5 km</span>
+                    </div>
+                    <!-- North arrow -->
+                    <div class="absolute" style="top:16px; right:16px; width:32px; height:32px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.15); border-radius:6px; backdrop-filter:blur(4px);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2v20M5 8l7-6 7 6" fill="none"/>
+                            <text x="12" y="7" text-anchor="middle" fill="white" stroke="none" font-size="7" font-weight="bold">N</text>
+                        </svg>
+                    </div>
+                    <!-- Coordinate readout overlay -->
+                    <div class="absolute" style="top:16px; left:16px; background:rgba(255,255,255,0.85); border-radius:6px; padding:6px 10px; backdrop-filter:blur(4px);">
+                        <div class="mono-data" style="font-size:10px; color:#0d9488;">E 102.4512&deg;</div>
+                        <div class="mono-data" style="font-size:10px; color:#0d9488;">N 28.3345&deg;</div>
+                    </div>
+                </div>
+
+                <!-- Coordinate Bar -->
+                <div class="flex items-center justify-between px-3" style="height:26px; background:white; border-top:1px solid var(--rsgeo-border); flex-shrink:0;">
+                    <div class="flex items-center gap-4 mono-data" style="font-size:10px; color:var(--rsgeo-muted-foreground);">
+                        <span>X: <span style="color:#1a1f2e;">654321.45</span></span>
+                        <span>Y: <span style="color:#1a1f2e;">3456789.12</span></span>
+                        <span>Pixel: <span style="color:#1a1f2e;">2341, 1567</span></span>
+                        <span>DN: <span style="color:#1a1f2e;">R:142 G:89 B:201</span></span>
+                    </div>
+                    <div class="mono-data" style="font-size:10px; color:var(--rsgeo-muted-foreground);">
+                        <span>WGS-84 / UTM Zone 48N</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ====== RIGHT PANEL (260px) ====== -->
+            <aside class="flex flex-col" style="width:260px; flex-shrink:0; background:#f7f8fa; border-left:1px solid var(--rsgeo-border); overflow:hidden;">
+                <div class="flex-1 overflow-y-auto px-3 py-3" style="display:flex; flex-direction:column; gap:10px;">
+
+                    <!-- Card: 图层管理 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+                            <span>图层管理</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5">
+                            <!-- Layer 1 -->
+                            <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg" style="background:rgba(13,148,136,0.06); border:1px solid rgba(13,148,136,0.15);">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="16" y1="12" y2="12"/><line x1="8" x2="16" y1="18" y2="18"/></svg>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                                <span style="flex:1; font-size:11px; color:#1a1f2e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Landsat8_OLI_20240315</span>
+                                <div class="toggle-on"></div>
+                            </div>
+                            <!-- Layer 2 -->
+                            <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="16" y1="12" y2="12"/><line x1="8" x2="16" y1="18" y2="18"/></svg>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" x2="12" y1="22" y2="8.5"/><line x1="22" x2="2" y1="8.5" y2="8.5"/></svg>
+                                <span style="flex:1; font-size:11px; color:#1a1f2e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">矿化异常矢量</span>
+                                <div class="toggle-on"></div>
+                            </div>
+                            <!-- Layer 3 -->
+                            <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="16" y1="12" y2="12"/><line x1="8" x2="16" y1="18" y2="18"/></svg>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                <span style="flex:1; font-size:11px; color:#1a1f2e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">地质图_1:10万</span>
+                                <div class="toggle-on"></div>
+                            </div>
+                            <!-- Layer 4 -->
+                            <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg" style="opacity:0.55;">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="16" y1="12" y2="12"/><line x1="8" x2="16" y1="18" y2="18"/></svg>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6v12a3 3 0 1 0 3 3V9a3 3 0 0 0-3-3Z"/><path d="M9 6v12a3 3 0 1 1-3 3V9a3 3 0 0 1 3-3Z"/></svg>
+                                <span style="flex:1; font-size:11px; color:#1a1f2e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">DEM_SRTM_30m</span>
+                                <div class="toggle-off"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card: 直方图 -->
+                    <div class="instrument-card p-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="section-header">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                                <span>直方图</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <div style="width:8px; height:8px; border-radius:2px; background:#ef4444;"></div>
+                                <div style="width:8px; height:8px; border-radius:2px; background:#22c55e;"></div>
+                                <div style="width:8px; height:8px; border-radius:2px; background:#3b82f6;"></div>
+                            </div>
+                        </div>
+                        <!-- SVG Histogram -->
+                        <svg viewBox="0 0 220 100" style="width:100%; height:auto; display:block;">
+                            <!-- Background grid lines -->
+                            <line x1="0" y1="25" x2="220" y2="25" stroke="#e5e8ed" stroke-width="0.5"/>
+                            <line x1="0" y1="50" x2="220" y2="50" stroke="#e5e8ed" stroke-width="0.5"/>
+                            <line x1="0" y1="75" x2="220" y2="75" stroke="#e5e8ed" stroke-width="0.5"/>
+                            <!-- Y-axis labels -->
+                            <text x="0" y="8" fill="#6b7a94" font-size="7" font-family="monospace">255</text>
+                            <text x="0" y="53" fill="#6b7a94" font-size="7" font-family="monospace">128</text>
+                            <text x="0" y="98" fill="#6b7a94" font-size="7" font-family="monospace">0</text>
+                            <!-- Red band (Band 5) -->
+                            <g opacity="0.7">
+                                <rect x="18" y="70" width="5" height="30" fill="#ef4444" rx="1"/>
+                                <rect x="25" y="55" width="5" height="45" fill="#ef4444" rx="1"/>
+                                <rect x="32" y="40" width="5" height="60" fill="#ef4444" rx="1"/>
+                                <rect x="39" y="30" width="5" height="70" fill="#ef4444" rx="1"/>
+                                <rect x="46" y="22" width="5" height="78" fill="#ef4444" rx="1"/>
+                                <rect x="53" y="18" width="5" height="82" fill="#ef4444" rx="1"/>
+                                <rect x="60" y="20" width="5" height="80" fill="#ef4444" rx="1"/>
+                                <rect x="67" y="25" width="5" height="75" fill="#ef4444" rx="1"/>
+                                <rect x="74" y="30" width="5" height="70" fill="#ef4444" rx="1"/>
+                                <rect x="81" y="38" width="5" height="62" fill="#ef4444" rx="1"/>
+                                <rect x="88" y="45" width="5" height="55" fill="#ef4444" rx="1"/>
+                                <rect x="95" y="50" width="5" height="50" fill="#ef4444" rx="1"/>
+                                <rect x="102" y="55" width="5" height="45" fill="#ef4444" rx="1"/>
+                                <rect x="109" y="58" width="5" height="42" fill="#ef4444" rx="1"/>
+                                <rect x="116" y="60" width="5" height="40" fill="#ef4444" rx="1"/>
+                                <rect x="123" y="62" width="5" height="38" fill="#ef4444" rx="1"/>
+                                <rect x="130" y="65" width="5" height="35" fill="#ef4444" rx="1"/>
+                                <rect x="137" y="68" width="5" height="32" fill="#ef4444" rx="1"/>
+                                <rect x="144" y="72" width="5" height="28" fill="#ef4444" rx="1"/>
+                                <rect x="151" y="76" width="5" height="24" fill="#ef4444" rx="1"/>
+                                <rect x="158" y="80" width="5" height="20" fill="#ef4444" rx="1"/>
+                                <rect x="165" y="84" width="5" height="16" fill="#ef4444" rx="1"/>
+                                <rect x="172" y="87" width="5" height="13" fill="#ef4444" rx="1"/>
+                                <rect x="179" y="90" width="5" height="10" fill="#ef4444" rx="1"/>
+                                <rect x="186" y="92" width="5" height="8" fill="#ef4444" rx="1"/>
+                                <rect x="193" y="94" width="5" height="6" fill="#ef4444" rx="1"/>
+                                <rect x="200" y="96" width="5" height="4" fill="#ef4444" rx="1"/>
+                            </g>
+                            <!-- Green band (Band 4) -->
+                            <g opacity="0.7">
+                                <rect x="18" y="82" width="5" height="18" fill="#22c55e" rx="1"/>
+                                <rect x="25" y="75" width="5" height="25" fill="#22c55e" rx="1"/>
+                                <rect x="32" y="62" width="5" height="38" fill="#22c55e" rx="1"/>
+                                <rect x="39" y="48" width="5" height="52" fill="#22c55e" rx="1"/>
+                                <rect x="46" y="35" width="5" height="65" fill="#22c55e" rx="1"/>
+                                <rect x="53" y="28" width="5" height="72" fill="#22c55e" rx="1"/>
+                                <rect x="60" y="25" width="5" height="75" fill="#22c55e" rx="1"/>
+                                <rect x="67" y="28" width="5" height="72" fill="#22c55e" rx="1"/>
+                                <rect x="74" y="32" width="5" height="68" fill="#22c55e" rx="1"/>
+                                <rect x="81" y="38" width="5" height="62" fill="#22c55e" rx="1"/>
+                                <rect x="88" y="42" width="5" height="58" fill="#22c55e" rx="1"/>
+                                <rect x="95" y="48" width="5" height="52" fill="#22c55e" rx="1"/>
+                                <rect x="102" y="52" width="5" height="48" fill="#22c55e" rx="1"/>
+                                <rect x="109" y="55" width="5" height="45" fill="#22c55e" rx="1"/>
+                                <rect x="116" y="58" width="5" height="42" fill="#22c55e" rx="1"/>
+                                <rect x="123" y="60" width="5" height="40" fill="#22c55e" rx="1"/>
+                                <rect x="130" y="63" width="5" height="37" fill="#22c55e" rx="1"/>
+                                <rect x="137" y="66" width="5" height="34" fill="#22c55e" rx="1"/>
+                                <rect x="144" y="70" width="5" height="30" fill="#22c55e" rx="1"/>
+                                <rect x="151" y="74" width="5" height="26" fill="#22c55e" rx="1"/>
+                                <rect x="158" y="78" width="5" height="22" fill="#22c55e" rx="1"/>
+                                <rect x="165" y="82" width="5" height="18" fill="#22c55e" rx="1"/>
+                                <rect x="172" y="86" width="5" height="14" fill="#22c55e" rx="1"/>
+                                <rect x="179" y="89" width="5" height="11" fill="#22c55e" rx="1"/>
+                                <rect x="186" y="92" width="5" height="8" fill="#22c55e" rx="1"/>
+                                <rect x="193" y="94" width="5" height="6" fill="#22c55e" rx="1"/>
+                                <rect x="200" y="96" width="5" height="4" fill="#22c55e" rx="1"/>
+                            </g>
+                            <!-- Blue band (Band 3) -->
+                            <g opacity="0.7">
+                                <rect x="18" y="88" width="5" height="12" fill="#3b82f6" rx="1"/>
+                                <rect x="25" y="82" width="5" height="18" fill="#3b82f6" rx="1"/>
+                                <rect x="32" y="72" width="5" height="28" fill="#3b82f6" rx="1"/>
+                                <rect x="39" y="60" width="5" height="40" fill="#3b82f6" rx="1"/>
+                                <rect x="46" y="48" width="5" height="52" fill="#3b82f6" rx="1"/>
+                                <rect x="53" y="38" width="5" height="62" fill="#3b82f6" rx="1"/>
+                                <rect x="60" y="32" width="5" height="68" fill="#3b82f6" rx="1"/>
+                                <rect x="67" y="35" width="5" height="65" fill="#3b82f6" rx="1"/>
+                                <rect x="74" y="40" width="5" height="60" fill="#3b82f6" rx="1"/>
+                                <rect x="81" y="45" width="5" height="55" fill="#3b82f6" rx="1"/>
+                                <rect x="88" y="50" width="5" height="50" fill="#3b82f6" rx="1"/>
+                                <rect x="95" y="55" width="5" height="45" fill="#3b82f6" rx="1"/>
+                                <rect x="102" y="58" width="5" height="42" fill="#3b82f6" rx="1"/>
+                                <rect x="109" y="60" width="5" height="40" fill="#3b82f6" rx="1"/>
+                                <rect x="116" y="62" width="5" height="38" fill="#3b82f6" rx="1"/>
+                                <rect x="123" y="64" width="5" height="36" fill="#3b82f6" rx="1"/>
+                                <rect x="130" y="67" width="5" height="33" fill="#3b82f6" rx="1"/>
+                                <rect x="137" y="70" width="5" height="30" fill="#3b82f6" rx="1"/>
+                                <rect x="144" y="74" width="5" height="26" fill="#3b82f6" rx="1"/>
+                                <rect x="151" y="78" width="5" height="22" fill="#3b82f6" rx="1"/>
+                                <rect x="158" y="82" width="5" height="18" fill="#3b82f6" rx="1"/>
+                                <rect x="165" y="85" width="5" height="15" fill="#3b82f6" rx="1"/>
+                                <rect x="172" y="88" width="5" height="12" fill="#3b82f6" rx="1"/>
+                                <rect x="179" y="91" width="5" height="9" fill="#3b82f6" rx="1"/>
+                                <rect x="186" y="93" width="5" height="7" fill="#3b82f6" rx="1"/>
+                                <rect x="193" y="95" width="5" height="5" fill="#3b82f6" rx="1"/>
+                                <rect x="200" y="97" width="5" height="3" fill="#3b82f6" rx="1"/>
+                            </g>
+                            <!-- Axis line -->
+                            <line x1="16" y1="0" x2="16" y2="100" stroke="#dce1e8" stroke-width="1"/>
+                            <line x1="16" y1="100" x2="220" y2="100" stroke="#dce1e8" stroke-width="1"/>
+                        </svg>
+                        <div class="flex items-center justify-between mt-1.5" style="font-size:9px; color:var(--rsgeo-muted-foreground); font-family:var(--rsgeo-font-mono);">
+                            <span>DN: 0</span>
+                            <span>DN: 128</span>
+                            <span>DN: 255</span>
+                        </div>
+                    </div>
+
+                    <!-- Card: 光谱曲线 -->
+                    <div class="instrument-card p-3">
+                        <div class="section-header mb-2">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h1"/><path d="M6 12h1"/><path d="M10 12h1"/><path d="M14 12h1"/><path d="M18 12h1"/><path d="M22 12h1"/></svg>
+                            <span>光谱曲线</span>
+                        </div>
+                        <!-- Mini spectral chart -->
+                        <svg viewBox="0 0 220 80" style="width:100%; height:auto; display:block;">
+                            <!-- Grid -->
+                            <line x1="20" y1="20" x2="20" y2="75" stroke="#e5e8ed" stroke-width="0.5"/>
+                            <line x1="20" y1="75" x2="215" y2="75" stroke="#e5e8ed" stroke-width="0.5"/>
+                            <line x1="20" y1="47" x2="215" y2="47" stroke="#e5e8ed" stroke-width="0.5" stroke-dasharray="3,3"/>
+                            <!-- Y-axis -->
+                            <text x="2" y="23" fill="#6b7a94" font-size="7" font-family="monospace">1.0</text>
+                            <text x="2" y="50" fill="#6b7a94" font-size="7" font-family="monospace">0.5</text>
+                            <text x="2" y="77" fill="#6b7a94" font-size="7" font-family="monospace">0</text>
+                            <!-- X-axis labels -->
+                            <text x="28" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B1</text>
+                            <text x="56" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B2</text>
+                            <text x="84" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B3</text>
+                            <text x="112" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B4</text>
+                            <text x="140" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B5</text>
+                            <text x="168" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B6</text>
+                            <text x="196" y="82" fill="#6b7a94" font-size="6" font-family="monospace">B7</text>
+                            <!-- Spectrum line (teal) -->
+                            <polyline points="35,55 63,45 91,40 119,25 147,28 175,60 203,58" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Spectrum dots -->
+                            <circle cx="35" cy="55" r="2.5" fill="#0d9488"/>
+                            <circle cx="63" cy="45" r="2.5" fill="#0d9488"/>
+                            <circle cx="91" cy="40" r="2.5" fill="#0d9488"/>
+                            <circle cx="119" cy="25" r="2.5" fill="#0d9488"/>
+                            <circle cx="147" cy="28" r="2.5" fill="#0d9488"/>
+                            <circle cx="175" cy="60" r="2.5" fill="#0d9488"/>
+                            <circle cx="203" cy="58" r="2.5" fill="#0d9488"/>
+                        </svg>
+                        <div class="flex items-center gap-2 mt-1" style="font-size:10px; color:var(--rsgeo-muted-foreground);">
+                            <div style="width:12px; height:2px; background:#0d9488; border-radius:1px;"></div>
+                            <span>当前像素光谱</span>
+                        </div>
+                    </div>
+
+                </div>
+            </aside>
+
+        </div>
+
+        <!-- ====== BOTTOM LOG PANEL ====== -->
+        <footer class="flex flex-col" style="height:120px; flex-shrink:0; background:white; border-top:1px solid var(--rsgeo-border);">
+            <!-- Log tab bar -->
+            <div class="flex items-center px-3 gap-4" style="height:28px; border-bottom:1px solid var(--rsgeo-border); flex-shrink:0;">
+                <div class="flex items-center gap-1.5" style="font-size:11px; font-weight:500; color:#1a1f2e; position:relative; padding-bottom:1px;">
+                    <span>输出日志</span>
+                    <div style="position:absolute; bottom:-6px; left:0; right:0; height:2px; background:#0d9488; border-radius:1px;"></div>
+                </div>
+                <span style="font-size:11px; color:var(--rsgeo-muted-foreground);">处理队列</span>
+                <span style="font-size:11px; color:var(--rsgeo-muted-foreground);">错误信息</span>
+                <div class="flex-1"></div>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6b7a94" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>
+            </div>
+            <!-- Log content -->
+            <div class="flex-1 overflow-y-auto px-3 py-1.5 no-scrollbar" style="font-family:var(--rsgeo-font-mono);">
+                <div class="log-entry"><span class="log-time">[14:32:01]</span><span style="color:var(--rsgeo-foreground);">影像数据加载完成</span> — Landsat8 OLI L1TP, Path 131 Row 40, 7 bands, 7852x7241 pixels</div>
+                <div class="log-entry"><span class="log-time">[14:32:03]</span><span style="color:var(--rsgeo-foreground);">几何校正</span> — RPC 正射校正, 重采样方法: 双线性插值, GSD: 30m</div>
+                <div class="log-entry"><span class="log-time">[14:32:04]</span><span style="color:var(--rsgeo-foreground);">大气校正</span> — FLAASH模型, 气溶胶模型: 大陆型, 能见度: 35km</div>
+                <div class="log-entry"><span class="log-time">[14:32:06]</span><span style="color:var(--rsgeo-foreground);">彩色合成</span> — 标准假彩色组合 B5(R) B4(G) B3(B), 2% 线性拉伸</div>
+                <div class="log-entry"><span class="log-time">[14:32:08]</span><span style="color:var(--rsgeo-foreground);">波段统计</span> — Band 5: min=12, max=245, mean=102.3, std=48.7</div>
+                <div class="log-entry"><span class="log-time">[14:32:09]</span><span style="color:var(--rsgeo-state-success);">就绪</span> — 已加载数据: Landsat8_OLI_20240315.tif, 渲染耗时 2.34s</div>
+            </div>
+        </footer>
+
+    </main>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

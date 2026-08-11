@@ -1,0 +1,57 @@
+{
+  "data": [
+    {
+      "id": "page-dark-gis",
+      "title": "方案一：深色 GIS 专业风格",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1752537600000,
+      "canvasData": {
+        "x": 0,
+        "y": 0,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/dark-gis.html",
+        "interactions": []
+      }
+    },
+    {
+      "id": "page-scientific-light",
+      "title": "方案二：现代科学仪器风格",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1752537601000,
+      "canvasData": {
+        "x": 620,
+        "y": 0,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/scientific-light.html",
+        "interactions": []
+      }
+    },
+    {
+      "id": "page-geology-warm",
+      "title": "方案三：地质纹理暖色风格",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1752537602000,
+      "canvasData": {
+        "x": 1240,
+        "y": 0,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/geology-warm.html",
+        "interactions": []
+      }
+    }
+  ],
+  "config": {
+    "autoLayout": true,
+    "deviceType": "desktop",
+    "projectName": "遥感地质 UI 概念设计"
+  }
+}

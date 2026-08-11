@@ -212,5 +212,100 @@ def test_ml_workflow(main_window):
     assert any('成矿有利度' in name for name in win.layer_tree._layers)
 
 
+def _stub_evidence_dialogs(monkeypatch, texts, doubles, items=None, path=None):
+    """
+    把证据层控制器用到的 Qt 对话框替换成脚本化返回值，实现无人值守联调。
+    texts/doubles/items 为按调用顺序弹出的返回值队列。
+    """
+    from rs_geology.gui.controllers import evidence_controller as ec
+
+    tq, dq, iq = list(texts), list(doubles), list(items or [])
+    monkeypatch.setattr(ec.QFileDialog, 'getOpenFileName',
+                        staticmethod(lambda *a, **k: (path, '')))
+    monkeypatch.setattr(ec.QInputDialog, 'getText',
+                        staticmethod(lambda *a, **k: (tq.pop(0), True) if tq else ('', False)))
+    monkeypatch.setattr(ec.QInputDialog, 'getDouble',
+                        staticmethod(lambda *a, **k: (dq.pop(0), True) if dq else (0.0, False)))
+    monkeypatch.setattr(ec.QInputDialog, 'getItem',
+                        staticmethod(lambda *a, **k: (iq.pop(0), True) if iq else ('', False)))
+    monkeypatch.setattr(ec.QMessageBox, 'information', staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(ec.QMessageBox, 'critical', staticmethod(lambda *a, **k: None))
+
+
+def test_evidence_pipeline_gui(main_window, monkeypatch, tmp_path):
+    """证据层四类入口联调：属性栅格化 → 距离+环带 → 密度 → 接触带 → 汇总/导出。"""
+    import json
+    from rs_geology.core.sample_data import generate_sample_data_package
+
+    win = main_window
+    pkg = generate_sample_data_package(str(tmp_path), n_geochem=20)
+    litho = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"code": 1},
+         "geometry": {"type": "Polygon", "coordinates": [[
+             [100.1, 29.7], [100.4, 29.7], [100.4, 29.95], [100.1, 29.95], [100.1, 29.7]]]}},
+        {"type": "Feature", "properties": {"code": 2},
+         "geometry": {"type": "Polygon", "coordinates": [[
+             [100.4, 29.7], [100.7, 29.7], [100.7, 29.95], [100.4, 29.95], [100.4, 29.7]]]}},
+    ]}
+    litho_path = str(tmp_path / 'litho.geojson')
+    open(litho_path, 'w').write(json.dumps(litho))
+
+    # 1) 岩性代码层（同时确定统一网格：分辨率 0.01°）
+    _stub_evidence_dialogs(monkeypatch, texts=['lithology', 'code'],
+                           doubles=[0.01], path=litho_path)
+    win._add_evidence_layer()
+    assert 'lithology' in win.evidence_layers
+    grid = win.evidence_grid
+    assert grid is not None and grid.resolution == 0.01
+
+    # 2) 距断裂距离 + 缓冲环带（网格已固定，不再询问分辨率）
+    _stub_evidence_dialogs(monkeypatch, texts=['dist_fault', '0.02,0.05,0.1'],
+                           doubles=[0.2], path=pkg['faults'])
+    win._add_proximity_layer()
+    assert 'dist_fault' in win.evidence_layers
+    assert 'dist_fault_zone' in win.evidence_layers
+    assert win.evidence_layers['dist_fault'].shape == grid.shape
+    assert set(np.unique(win.evidence_layers['dist_fault_zone'])).issubset({0, 1, 2, 3})
+
+    # 3) 矿点密度
+    _stub_evidence_dialogs(monkeypatch, texts=['dens_deposit'],
+                           doubles=[0.05], path=pkg['deposits'])
+    win._add_density_layer()
+    assert win.evidence_layers['dens_deposit'].max() > 0
+
+    # 4) 侵入体接触带（从岩性代码层提取 code=1 的接触面）
+    _stub_evidence_dialogs(monkeypatch, texts=['1'], doubles=[0.03],
+                           items=['lithology'])
+    win._add_contact_zone()
+    assert int(win.evidence_layers['contact_lithology'].sum()) > 0
+
+    # 5) 证据层应自动出现在成矿预测的栅格特征列表中
+    win._refresh_raster_features()
+    feat_texts = [win.combo_raster_features.item(i).text()
+                  for i in range(win.combo_raster_features.count())]
+    assert '[证据] dist_fault' in feat_texts
+    assert '[证据] contact_lithology' in feat_texts
+
+    # 6) 汇总不应抛异常
+    win.evidence_controller.show_evidence_summary()
+
+    # 7) 单层导出 GeoTIFF
+    out = str(tmp_path / 'dist_fault.tif')
+    from rs_geology.gui.controllers import evidence_controller as ec
+    monkeypatch.setattr(ec.QFileDialog, 'getSaveFileName',
+                        staticmethod(lambda *a, **k: (out, '')))
+    monkeypatch.setattr(ec.QInputDialog, 'getItem',
+                        staticmethod(lambda *a, **k: ('dist_fault', True)))
+    win._export_evidence()
+    assert os.path.exists(out)
+
+    # 8) 重置后证据层与网格清空
+    monkeypatch.setattr(ec.QMessageBox, 'question',
+                        staticmethod(lambda *a, **k: ec.QMessageBox.Yes))
+    win._reset_evidence()
+    assert win.evidence_layers == {}
+    assert win.evidence_grid is None
+
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])

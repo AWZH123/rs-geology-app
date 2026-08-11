@@ -23,7 +23,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
@@ -90,12 +90,15 @@ class Workflow:
     """工作流对象：包含步骤列表和执行逻辑。"""
 
     def __init__(self, name: str = '', inputs: Optional[Dict] = None,
-                 steps: Optional[List[WorkflowStep]] = None,
+                 steps: Optional[List[Union[WorkflowStep, Dict]]] = None,
                  output_dir: str = '.'):
         self.name = name or '未命名工作流'
         self.inputs = inputs or {}
         self.output_dir = Path(output_dir)
-        self.steps = steps or []
+        self.steps = [
+            WorkflowStep.from_dict(s) if isinstance(s, dict) else s
+            for s in (steps or [])
+        ]
 
     def to_dict(self) -> Dict:
         return {
@@ -160,6 +163,21 @@ class Workflow:
             from ..core.io.rs_data import RemoteSensingData
             size = params.get('size', 256)
             ctx.rs_data = RemoteSensingData.from_simulated(size=size)
+
+        elif op == 'load_multiband_file':
+            from ..core.io.rs_data import RemoteSensingData
+            file_path = params.get('file') or ctx.inputs.get('file')
+            if not file_path:
+                raise WorkflowError("inputs 或 params 中缺少 file 路径")
+            preset = params.get('satellite_preset') or ctx.inputs.get('satellite')
+            band_order = params.get('band_order')
+            band_names = params.get('band_names')
+            ctx.rs_data = RemoteSensingData.from_multiband_file(
+                file_path,
+                satellite_preset=preset,
+                band_order=band_order,
+                band_names=band_names)
+            logger.info(f"加载多波段文件: {file_path}, 波段: {ctx.rs_data.names}")
 
         elif op == 'toa_correction':
             if ctx.rs_data is None:
@@ -503,7 +521,7 @@ class Workflow:
 def list_available_ops() -> List[str]:
     """返回支持的操作列表。"""
     return [
-        'load_folder', 'load_simulated', 'toa_correction',
+        'load_folder', 'load_multiband_file', 'load_simulated', 'toa_correction',
         'rgb_composite', 'false_color', 'index',
         'pca', 'mnf', 'crosta', 'alteration', 'lineament', 'sam',
         'cloud_mask', 'unify_resolution', 'coregister',

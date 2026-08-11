@@ -90,6 +90,23 @@ class RSController:
         for key, cn, desc in indices:
             self.main_window.combo_index.addItem(f"{cn} ({key})", key)
 
+    def refresh_index_list(self):
+        """在自定义指数插件保存/删除后，重建指数下拉框（保留当前选择）。"""
+        combo = self.main_window.combo_index
+        if combo is None:
+            return
+        current = combo.currentData()
+        self.main_window.combo_index.clear()
+        source = self.main_window.rs_data.source if self.main_window.rs_data else None
+        indices = IndexLibrary.list_indices(source)
+        for key, cn, desc in indices:
+            self.main_window.combo_index.addItem(f"{cn} ({key})", key)
+        # 尽量恢复之前的选择
+        if current is not None:
+            idx = combo.findData(current)
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+
     # ---- 显示 ----
     def show_rgb(self):
         if self.main_window.rs_data is None:
@@ -379,9 +396,30 @@ class RSController:
         func = getattr(filters, filter_name, None)
         if func is None:
             raise ValueError(f"不支持的滤波器: {filter_name}")
-        new_rs = filters.apply_to_all_bands(self.main_window.rs_data, func, **kwargs)
-        self.main_window.rs_data = new_rs
-        self._on_data_loaded(f"{filter_name}-滤波后数据")
+
+        source_type = kwargs.pop('source_type', 'band')
+        source_name = kwargs.pop('source_name', None)
+        if source_name is None:
+            source_name = self.main_window.rs_data.names[0]
+            source_type = 'band'
+
+        if source_type == 'band':
+            arr = self.main_window.rs_data.require_band(source_name)
+        else:
+            item = self.main_window.layer_tree.get_layer(source_name)
+            if item is None or item.data is None:
+                raise ValueError(f"未找到图层: {source_name}")
+            arr = np.asarray(item.data)
+            if arr.ndim == 3 and arr.shape[-1] in (3, 4):
+                raise ValueError("RGB 图层不支持滤波，请选择单波段或指数图层")
+            if arr.ndim != 2:
+                raise ValueError(f"图层 {source_name} 不是二维单波段数据")
+
+        result = func(arr, **kwargs)
+        name = f"{source_name}-{filter_name}"
+        self.main_window._add_layer(name, 'index', result)
+        self.main_window.canvas.display_index(result, title=name)
+        logger.info(f"滤波完成: {name}")
 
     def apply_toa(self):
         from ...core.preprocessing.radiometric import apply_landsat_toa

@@ -27,8 +27,11 @@ from .widgets.layer_tree import LayerTree, LayerItem
 from .widgets.log_dock import LogDockWidget
 from .widgets.histogram_widget import HistogramWidget
 from .widgets.contrast_dialog import ContrastStretchDialog
+from .widgets.index_plugin_dialog import CustomIndexPluginDialog
+from .widgets.prospectivity_integration_dialog import ProspectivityIntegrationDialog
 from .widgets.ml_params_widget import MLParamsWidget, MLTuningWidget
-from .controllers import RSController, GeochemController, MLController
+from .controllers import (RSController, GeochemController, MLController,
+                          EvidenceController, TerrainController)
 
 # ---------- 中文字体设置 ----------
 def _setup_chinese_font():
@@ -73,16 +76,38 @@ class MainWindow(QMainWindow):
 
         self.rs_data = None
         self.geochem_df = None
+        self.geochem_coords = {}
+        self.evidence_layers = {}
+        self.evidence_grid = None
+        self.dem_data = None
+        self.dem_cellsize = 30.0
+        self.dem_path = None
+        self.terrain_layers = {}
         self.ml_result = None
         self._result_cache = {}
+        # 阶段1：已知矿点验证 + 知识驱动集成 + 可解释性
+        self.deposit_mask = None
+        self.deposit_points = None
+        self.deposit_grid = None
+        self.last_prospectivity = None
         self._worker = None
 
         self._build_ui()
         self.rs_controller = RSController(self)
         self.geochem_controller = GeochemController(self)
+        self.evidence_controller = EvidenceController(self)
+        self.terrain_controller = TerrainController(self)
         self.ml_controller = MLController(self)
         self._create_menus()
         self._connect_signals()
+        # 启动即热加载用户自定义矿物指数插件（~/.rs_geology/plugins/indices/*.json）
+        try:
+            from ..core.rs_algorithms.indices import IndexLibrary
+            n = IndexLibrary.load_plugins()
+            if n:
+                logger.info(f"启动热加载自定义指数插件 {n} 个")
+        except Exception as e:
+            logger.warning(f"启动热加载自定义指数插件失败: {e}")
         self._load_simulated_data()
 
     # ---- 样式 ----
@@ -201,6 +226,11 @@ class MainWindow(QMainWindow):
         idx_layout.addWidget(self.combo_index, 0, 1)
         self.btn_index = QPushButton("计算指数")
         idx_layout.addWidget(self.btn_index, 1, 0, 1, 2)
+        self.btn_custom_index = QPushButton("自定义矿物指数插件…")
+        self.btn_custom_index.setToolTip(
+            "把研究区 ASTER/WorldView/Landsat 矿物指数公式固化进插件目录，"
+            "热加载到本下拉框，可删除/预览")
+        idx_layout.addWidget(self.btn_custom_index, 2, 0, 1, 2)
         layout.addWidget(idx_group)
 
         # 高级分析
@@ -219,6 +249,22 @@ class MainWindow(QMainWindow):
         adv_layout.addWidget(self.btn_alteration, 3, 0, 1, 2)
         adv_layout.addWidget(self.btn_lineament, 4, 0, 1, 2)
         layout.addWidget(adv_group)
+
+        # DEM 地形分析
+        dem_group = QGroupBox("DEM 地形分析")
+        dem_layout = QGridLayout(dem_group)
+        self.btn_load_dem = QPushButton("加载 DEM")
+        self.btn_dem_from_band = QPushButton("用波段当 DEM")
+        self.btn_dem_derivatives = QPushButton("生成衍生要素（坡度/汇水/距水系）")
+        self.btn_load_dem.setToolTip("从 GeoTIFF 加载数字高程模型；地理坐标系会自动折算像元米数")
+        self.btn_dem_from_band.setToolTip("无独立 DEM 时，把某个波段当作高程用于演示")
+        self.btn_dem_derivatives.setToolTip(
+            "坡度/坡向/晕渲/曲率/粗糙度/汇水累积/水系/距水系距离/TWI，\n"
+            "结果自动并入证据层与成矿预测特征")
+        dem_layout.addWidget(self.btn_load_dem, 0, 0)
+        dem_layout.addWidget(self.btn_dem_from_band, 0, 1)
+        dem_layout.addWidget(self.btn_dem_derivatives, 1, 0, 1, 2)
+        layout.addWidget(dem_group)
 
         # 安全 Band Math
         math_group = QGroupBox("Band Math")
@@ -240,7 +286,9 @@ class MainWindow(QMainWindow):
         file_group = QGroupBox("数据")
         file_layout = QGridLayout(file_group)
         self.btn_load_csv = QPushButton("加载 CSV/Excel")
+        self.btn_geochem_overview = QPushButton("数据概览")
         file_layout.addWidget(self.btn_load_csv, 0, 0, 1, 2)
+        file_layout.addWidget(self.btn_geochem_overview, 1, 0, 1, 2)
         layout.addWidget(file_group)
 
         viz_group = QGroupBox("可视化")
@@ -272,6 +320,18 @@ class MainWindow(QMainWindow):
         stats_layout.addWidget(self.btn_enrichment, 4, 0, 1, 2)
         layout.addWidget(stats_group)
 
+        anomaly_group = QGroupBox("异常下限（多重分形 / 稳健 / 衬值）")
+        anomaly_layout = QGridLayout(anomaly_group)
+        self.btn_ca_anomaly = QPushButton("C-A 多重分形异常")
+        self.btn_robust_anomaly = QPushButton("稳健统计异常 (MAD)")
+        self.btn_contrast_anomaly = QPushButton("衬值法异常")
+        anomaly_layout.addWidget(self.btn_ca_anomaly, 0, 0, 1, 2)
+        anomaly_layout.addWidget(self.btn_robust_anomaly, 1, 0, 1, 2)
+        anomaly_layout.addWidget(self.btn_contrast_anomaly, 2, 0, 1, 2)
+        self.btn_export_ca = QPushButton("导出异常分类 CSV")
+        anomaly_layout.addWidget(self.btn_export_ca, 3, 0, 1, 2)
+        layout.addWidget(anomaly_group)
+
         petro_group = QGroupBox("岩石地球化学")
         petro_layout = QGridLayout(petro_group)
         self.btn_cipw = QPushButton("CIPW 标准矿物")
@@ -283,6 +343,39 @@ class MainWindow(QMainWindow):
         petro_layout.addWidget(self.btn_rb_yb_ta, 1, 1)
         petro_layout.addWidget(self.btn_ta_yb, 2, 0, 1, 2)
         layout.addWidget(petro_group)
+
+        combo_group = QGroupBox("元素组合（R 型）")
+        combo_layout = QGridLayout(combo_group)
+        self.btn_r_factor = QPushButton("R 型因子分析")
+        self.btn_r_cluster = QPushButton("R 型聚类 / 探途元素")
+        combo_layout.addWidget(self.btn_r_factor, 0, 0, 1, 2)
+        combo_layout.addWidget(self.btn_r_cluster, 1, 0, 1, 2)
+        self.btn_pathfinder = QPushButton("探途元素组合（一键）")
+        combo_layout.addWidget(self.btn_pathfinder, 2, 0, 1, 2)
+        layout.addWidget(combo_group)
+
+        evidence_group = QGroupBox("证据层（矢量 → 栅格）")
+        evidence_layout = QGridLayout(evidence_group)
+        self.btn_add_evidence = QPushButton("矢量 → 栅格证据层")
+        self.btn_add_proximity = QPushButton("距离 / 缓冲环带证据")
+        self.btn_add_density = QPushButton("要素密度证据")
+        self.btn_add_contact = QPushButton("侵入体接触带证据")
+        self.btn_evidence_summary = QPushButton("证据层汇总")
+        self.btn_export_evidence = QPushButton("导出 GeoTIFF")
+        self.btn_reset_evidence = QPushButton("清空 / 重置网格")
+        self.btn_add_evidence.setToolTip("岩性单元 / 矿点 / 断裂 → 存在性或属性代码栅格；\n若已加载影像会自动对齐影像网格")
+        self.btn_add_proximity.setToolTip("距断裂、距岩体距离场，可附加 WofE 累进缓冲环带")
+        self.btn_add_density.setToolTip("圆窗统计断裂密度 / 矿点密度")
+        self.btn_add_contact.setToolTip("从岩性代码层提取侵入体—围岩接触面（矽卡岩型关键要素）")
+        self.btn_reset_evidence.setToolTip("清空所有证据层并重置统一网格，便于改用其他分辨率/参考影像")
+        evidence_layout.addWidget(self.btn_add_evidence, 0, 0, 1, 2)
+        evidence_layout.addWidget(self.btn_add_proximity, 1, 0)
+        evidence_layout.addWidget(self.btn_add_density, 1, 1)
+        evidence_layout.addWidget(self.btn_add_contact, 2, 0)
+        evidence_layout.addWidget(self.btn_evidence_summary, 2, 1)
+        evidence_layout.addWidget(self.btn_export_evidence, 3, 0)
+        evidence_layout.addWidget(self.btn_reset_evidence, 3, 1)
+        layout.addWidget(evidence_group)
 
         layout.addStretch()
         self.left_tabs.addTab(tab, "地球化学")
@@ -341,6 +434,42 @@ class MainWindow(QMainWindow):
         raster_layout.addWidget(self.combo_raster_features, 0, 1)
         raster_layout.addWidget(self.btn_refresh_raster_features, 1, 0, 1, 2)
         layout.addWidget(raster_group)
+
+        # 知识驱动集成 + 验证 + 解释
+        adv_ml_box = QGroupBox("知识驱动集成 / 验证 / 解释（阶段 1）")
+        adv_ml_layout = QGridLayout(adv_ml_box)
+        self.btn_load_deposits = QPushButton("加载已知矿点")
+        self.btn_load_deposits.setToolTip(
+            "加载已知矿床/矿点（GeoJSON 点或 CSV x,y），栅格化为验证掩膜，对齐证据网格")
+        self.btn_integrate = QPushButton("知识驱动集成预测 (WofE/AHP/模糊)")
+        self.btn_validate_deposits = QPushButton("已知矿点验证 (ROC/成功率)")
+        self.btn_shap = QPushButton("SHAP 解释")
+        self.btn_pdp = QPushButton("PDP 解释")
+        adv_ml_layout.addWidget(self.btn_load_deposits, 0, 0)
+        adv_ml_layout.addWidget(self.btn_integrate, 0, 1)
+        adv_ml_layout.addWidget(self.btn_validate_deposits, 1, 0)
+        adv_ml_layout.addWidget(self.btn_shap, 1, 1)
+        adv_ml_layout.addWidget(self.btn_pdp, 2, 0, 1, 2)
+        layout.addWidget(adv_ml_box)
+
+        # 规范成图与报告（阶段1收尾）
+        carto_box = QGroupBox("规范成图与报告（阶段1收尾）")
+        carto_layout = QGridLayout(carto_box)
+        self.btn_cartography = QPushButton("规范成图（有利度/蚀变/证据）")
+        carto_layout.addWidget(self.btn_cartography, 0, 0)
+        self.btn_cartography.clicked.connect(self._open_cartography)
+        self.btn_report = QPushButton("综合预测报告")
+        carto_layout.addWidget(self.btn_report, 0, 1)
+        self.btn_report.clicked.connect(self._generate_report)
+        layout.addWidget(carto_box)
+
+        # 不确定性量化（阶段2）
+        unc_box = QGroupBox("不确定性量化（阶段2）")
+        unc_layout = QGridLayout(unc_box)
+        self.btn_uncertainty = QPushButton("不确定性量化（集成/分位数/贝叶斯）")
+        unc_layout.addWidget(self.btn_uncertainty, 0, 0)
+        self.btn_uncertainty.clicked.connect(self._open_uncertainty)
+        layout.addWidget(unc_box)
 
         # 结果文本
         self.ml_text = QTextEdit()
@@ -445,6 +574,7 @@ class MainWindow(QMainWindow):
         self.btn_rgb.clicked.connect(self._show_rgb)
         self.btn_false_color.clicked.connect(self._show_false_color)
         self.btn_index.clicked.connect(self._compute_index)
+        self.btn_custom_index.clicked.connect(self._open_index_plugin)
         self.btn_pca.clicked.connect(self._run_pca)
         self.btn_mnf.clicked.connect(self._run_mnf)
         self.btn_crosta.clicked.connect(self._run_crosta)
@@ -452,8 +582,12 @@ class MainWindow(QMainWindow):
         self.btn_alteration.clicked.connect(self._run_alteration)
         self.btn_lineament.clicked.connect(self._run_lineament)
         self.btn_expr.clicked.connect(self._run_expr)
+        self.btn_load_dem.clicked.connect(self._load_dem)
+        self.btn_dem_from_band.clicked.connect(self._dem_from_band)
+        self.btn_dem_derivatives.clicked.connect(self._dem_derivatives)
 
         self.btn_load_csv.clicked.connect(self._load_geochem_csv)
+        self.btn_geochem_overview.clicked.connect(self._geochem_overview)
         self.btn_harker.clicked.connect(self._plot_harker)
         self.btn_ree.clicked.connect(self._plot_ree)
         self.btn_spider.clicked.connect(self._plot_spider)
@@ -462,6 +596,20 @@ class MainWindow(QMainWindow):
         self.btn_correlation.clicked.connect(self._run_correlation_matrix)
         self.btn_enrichment.clicked.connect(self._run_enrichment_factor)
         self.btn_cipw.clicked.connect(self._run_cipw)
+        self.btn_ca_anomaly.clicked.connect(self._run_ca_anomaly)
+        self.btn_robust_anomaly.clicked.connect(self._run_robust_anomaly)
+        self.btn_contrast_anomaly.clicked.connect(self._run_contrast_anomaly)
+        self.btn_export_ca.clicked.connect(self._export_ca_classification)
+        self.btn_r_factor.clicked.connect(self._run_r_factor)
+        self.btn_r_cluster.clicked.connect(self._run_r_cluster)
+        self.btn_pathfinder.clicked.connect(self._run_pathfinder)
+        self.btn_add_evidence.clicked.connect(self._add_evidence_layer)
+        self.btn_add_proximity.clicked.connect(self._add_proximity_layer)
+        self.btn_add_density.clicked.connect(self._add_density_layer)
+        self.btn_add_contact.clicked.connect(self._add_contact_zone)
+        self.btn_evidence_summary.clicked.connect(self._show_evidence_summary)
+        self.btn_export_evidence.clicked.connect(self._export_evidence)
+        self.btn_reset_evidence.clicked.connect(self._reset_evidence)
         self.btn_nb_y.clicked.connect(self._run_nb_y)
         self.btn_rb_yb_ta.clicked.connect(self._run_rb_yb_ta)
         self.btn_ta_yb.clicked.connect(self._run_ta_yb)
@@ -470,6 +618,11 @@ class MainWindow(QMainWindow):
         self.btn_tune_ml.clicked.connect(self._tune_ml)
         self.btn_eval_ml.clicked.connect(self._eval_ml)
         self.btn_predict_map.clicked.connect(self._predict_map)
+        self.btn_load_deposits.clicked.connect(self._load_deposits)
+        self.btn_integrate.clicked.connect(self._open_integration)
+        self.btn_validate_deposits.clicked.connect(self._validate_deposits)
+        self.btn_shap.clicked.connect(self._explain_shap)
+        self.btn_pdp.clicked.connect(self._explain_pdp)
         self.btn_refresh_raster_features.clicked.connect(self._refresh_raster_features)
 
         self.layer_tree.layerSelected.connect(self._on_layer_selected)
@@ -527,6 +680,13 @@ class MainWindow(QMainWindow):
     def _compute_index(self):
         self.rs_controller.compute_index()
 
+    def _open_index_plugin(self):
+        """打开自定义矿物指数插件对话框（固化/热加载/删除/预览）。"""
+        dlg = CustomIndexPluginDialog(
+            parent=self, main_window=self,
+            on_saved=self.rs_controller.refresh_index_list)
+        dlg.exec_()
+
     def _run_pca(self):
         self.rs_controller.run_pca()
 
@@ -548,9 +708,28 @@ class MainWindow(QMainWindow):
     def _run_expr(self):
         self.rs_controller.run_expr()
 
+    # ---- DEM 地形分析入口 ----
+    def _load_dem(self):
+        self.terrain_controller.load_dem()
+
+    def _dem_from_band(self):
+        self.terrain_controller.load_dem_from_bands()
+
+    def _dem_derivatives(self):
+        self.terrain_controller.compute_derivatives()
+
     # ---- 地球化学模块入口 ----
     def _load_geochem_csv(self):
         self.geochem_controller.load_csv()
+
+    def _geochem_overview(self):
+        self.geochem_controller.geochem_overview()
+
+    def _export_ca_classification(self):
+        self.geochem_controller.export_ca_classification()
+
+    def _run_pathfinder(self):
+        self.geochem_controller.run_pathfinder()
 
     def _plot_harker(self):
         self.geochem_controller.plot_harker()
@@ -576,6 +755,21 @@ class MainWindow(QMainWindow):
     def _run_cipw(self):
         self.geochem_controller.run_cipw()
 
+    def _run_ca_anomaly(self):
+        self.geochem_controller.run_ca_anomaly()
+
+    def _run_robust_anomaly(self):
+        self.geochem_controller.run_robust_anomaly()
+
+    def _run_contrast_anomaly(self):
+        self.geochem_controller.run_contrast_anomaly()
+
+    def _run_r_factor(self):
+        self.geochem_controller.run_r_factor()
+
+    def _run_r_cluster(self):
+        self.geochem_controller.run_r_cluster()
+
     def _run_nb_y(self):
         self.geochem_controller.run_nb_y()
 
@@ -584,6 +778,28 @@ class MainWindow(QMainWindow):
 
     def _run_ta_yb(self):
         self.geochem_controller.run_ta_yb()
+
+    # ---- 证据层模块入口 ----
+    def _add_evidence_layer(self):
+        self.evidence_controller.add_vector_layer()
+
+    def _add_proximity_layer(self):
+        self.evidence_controller.add_proximity_layer()
+
+    def _add_density_layer(self):
+        self.evidence_controller.add_density_layer()
+
+    def _add_contact_zone(self):
+        self.evidence_controller.add_contact_zone()
+
+    def _show_evidence_summary(self):
+        self.evidence_controller.show_evidence_summary()
+
+    def _export_evidence(self):
+        self.evidence_controller.export_evidence()
+
+    def _reset_evidence(self):
+        self.evidence_controller.reset_evidence()
 
     # ---- 成矿预测模块入口 ----
     def _train_ml(self):
@@ -597,6 +813,34 @@ class MainWindow(QMainWindow):
 
     def _predict_map(self):
         self.ml_controller.predict_map()
+
+    def _load_deposits(self):
+        self.ml_controller.load_deposits()
+
+    def _open_integration(self):
+        self.ml_controller.open_integration()
+
+    def _validate_deposits(self):
+        self.ml_controller.validate_known_deposits()
+
+    def _explain_shap(self):
+        self.ml_controller.explain_shap()
+
+    def _explain_pdp(self):
+        self.ml_controller.explain_pdp()
+
+    def _open_cartography(self):
+        from .widgets.cartography_dialog import CartographyDialog
+        dlg = CartographyDialog(self, parent=self)
+        dlg.exec_()
+
+    def _generate_report(self):
+        self.ml_controller.generate_report()
+
+    def _open_uncertainty(self):
+        from .widgets.uncertainty_dialog import UncertaintyDialog
+        dlg = UncertaintyDialog(self, parent=self)
+        dlg.exec_()
 
     def _refresh_raster_features(self):
         self.ml_controller.refresh_raster_features()
@@ -628,6 +872,9 @@ class MainWindow(QMainWindow):
 
     def _on_layer_removed(self, name: str):
         self._result_cache.pop(name, None)
+        current_name = self.layer_tree.selected_layer_name()
+        if current_name == name:
+            self._show_next_visible_layer()
 
     def _on_layer_visibility_changed(self, name: str, visible: bool):
         item = self.layer_tree.get_layer(name)
@@ -1246,7 +1493,18 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "提示", "请先加载遥感数据")
             return
         try:
-            self.rs_controller.apply_filter(filter_name, **kwargs)
+            from .widgets.algorithm_dialogs import FilterDialog
+            layer_names = [
+                name for name, (_, item) in self.layer_tree._layers.items()
+                if item.data is not None and item.data_type in ('index', 'gray', 'rgb')
+            ]
+            dialog = FilterDialog(
+                self.rs_data.names, layer_names, filter_name, parent=self)
+            if dialog.exec_() != FilterDialog.Accepted:
+                return
+            params = dialog.get_params()
+            params.update(kwargs)
+            self.rs_controller.apply_filter(filter_name, **params)
         except Exception as e:
             logger.exception(f"滤波失败: {filter_name}")
             QMessageBox.critical(self, "滤波失败", str(e))

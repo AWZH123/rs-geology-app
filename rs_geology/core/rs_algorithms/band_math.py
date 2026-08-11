@@ -57,6 +57,11 @@ def _safe_eval_node(node: ast.AST, variables: Dict[str, np.ndarray]) -> Any:
         name = node.id
         if name in variables:
             return variables[name]
+        # 支持大小写不敏感的波段名（如 b1/B1）
+        lower_map = {k.lower(): k for k in variables}
+        lookup = name.lower()
+        if lookup in lower_map:
+            return variables[lower_map[lookup]]
         if name in _ALLOWED_FUNCS:
             return _ALLOWED_FUNCS[name]
         raise ValueError(f"未定义的变量或函数: {name}")

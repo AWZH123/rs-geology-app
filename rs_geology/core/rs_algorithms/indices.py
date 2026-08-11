@@ -20,9 +20,15 @@ class IndexLibrary:
     _LANDSAT8_INDEX_DEFS = {
         'iron_oxide_1': ({
             'expr': 'B4 / B3',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': 'B4 / B3',
+                'Landsat 7 ETM+': 'B3 / B2',
+                'Landsat 5 TM': 'B3 / B2',
+                'Sentinel-2 MSI': 'B4 / B2',
+            },
             'name_cn': '铁染指数1',
-            'desc': '铁氧化物增强，Landsat B4/B3',
-            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM'],
+            'desc': '铁氧化物增强',
+            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'iron_oxide_2': ({
             'expr': 'B2 / B1',
@@ -32,45 +38,87 @@ class IndexLibrary:
         }),
         'hydroxyl_clay': ({
             'expr': 'B6 / B7',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': 'B6 / B7',
+                'Landsat 7 ETM+': 'B5 / B7',
+                'Landsat 5 TM': 'B5 / B7',
+                'Sentinel-2 MSI': 'B12 / B11',
+            },
             'name_cn': '羟基/粘土指数',
-            'desc': '羟基和粘土矿物，Landsat B6/B7',
-            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM'],
+            'desc': '羟基和粘土矿物',
+            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'clay': ({
             'expr': '(B5 + B7) / B6',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': '(B5 + B7) / B6',
+                'Landsat 7 ETM+': '(B4 + B7) / B5',
+                'Landsat 5 TM': '(B4 + B7) / B5',
+                'Sentinel-2 MSI': '(B8A + B12) / B11',
+            },
             'name_cn': '粘土指数',
             'desc': '粘土矿物指数',
-            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM'],
+            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'ndvi': ({
             'expr': '(B5 - B4) / (B5 + B4 + 1e-9)',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': '(B5 - B4) / (B5 + B4 + 1e-9)',
+                'Landsat 7 ETM+': '(B4 - B3) / (B4 + B3 + 1e-9)',
+                'Landsat 5 TM': '(B4 - B3) / (B4 + B3 + 1e-9)',
+                'Sentinel-2 MSI': '(B8 - B4) / (B8 + B4 + 1e-9)',
+            },
             'name_cn': '归一化植被指数',
             'desc': 'NDVI',
             'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'evi': ({
             'expr': '2.5 * (B5 - B4) / (B5 + 6.0 * B4 - 7.5 * B2 + 1.0 + 1e-9)',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': '2.5 * (B5 - B4) / (B5 + 6.0 * B4 - 7.5 * B2 + 1.0 + 1e-9)',
+                'Landsat 7 ETM+': '2.5 * (B4 - B3) / (B4 + 6.0 * B3 - 7.5 * B1 + 1.0 + 1e-9)',
+                'Landsat 5 TM': '2.5 * (B4 - B3) / (B4 + 6.0 * B3 - 7.5 * B1 + 1.0 + 1e-9)',
+                'Sentinel-2 MSI': '2.5 * (B8 - B4) / (B8 + 6.0 * B4 - 7.5 * B2 + 1.0 + 1e-9)',
+            },
             'name_cn': '增强型植被指数',
             'desc': 'EVI',
             'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'ndwi': ({
             'expr': '(B3 - B5) / (B3 + B5 + 1e-9)',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': '(B3 - B5) / (B3 + B5 + 1e-9)',
+                'Landsat 7 ETM+': '(B2 - B4) / (B2 + B4 + 1e-9)',
+                'Landsat 5 TM': '(B2 - B4) / (B2 + B4 + 1e-9)',
+                'Sentinel-2 MSI': '(B3 - B8) / (B3 + B8 + 1e-9)',
+            },
             'name_cn': '归一化水体指数',
             'desc': 'NDWI (McFeeters)',
             'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'mndwi': ({
             'expr': '(B3 - B6) / (B3 + B6 + 1e-9)',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': '(B3 - B6) / (B3 + B6 + 1e-9)',
+                'Landsat 7 ETM+': '(B2 - B5) / (B2 + B5 + 1e-9)',
+                'Landsat 5 TM': '(B2 - B5) / (B2 + B5 + 1e-9)',
+                'Sentinel-2 MSI': '(B3 - B11) / (B3 + B11 + 1e-9)',
+            },
             'name_cn': '改进型归一化水体指数',
             'desc': 'MNDWI (Xu 2006)',
             'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
         'ferrous': ({
             'expr': 'B6 / B5',
+            'expr_by_source': {
+                'Landsat 8/9 OLI': 'B6 / B5',
+                'Landsat 7 ETM+': 'B5 / B4',
+                'Landsat 5 TM': 'B5 / B4',
+                'Sentinel-2 MSI': 'B11 / B8',
+            },
             'name_cn': '铁镁质指数',
-            'desc': '含铁矿化，B6/B5',
-            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM'],
+            'desc': '含铁矿化',
+            'applicable': ['Landsat 8/9 OLI', 'Landsat 7 ETM+', 'Landsat 5 TM', 'Sentinel-2 MSI'],
         }),
     }
 
@@ -237,6 +285,9 @@ class IndexLibrary:
         **_ALTERATION_INDEX_DEFS,
     }
 
+    # 记录初始内置 key，供 reset_builtins 复位（与插件区分）。
+    _BUILTIN_KEYS = set(_INDEX_DEFS.keys())
+
     @classmethod
     def list_indices(cls, source_filter: Optional[str] = None) -> List[Tuple[str, str, str]]:
         """返回 (key, 中文名, 描述) 列表。source_filter 不匹配时返回全部。"""
@@ -255,10 +306,15 @@ class IndexLibrary:
         return result
 
     @classmethod
-    def get_expr(cls, key: str) -> str:
+    def get_expr(cls, key: str, source: Optional[str] = None) -> str:
         if key not in cls._INDEX_DEFS:
             raise KeyError(f"未知指数: {key}")
-        return cls._INDEX_DEFS[key]['expr']
+        defn = cls._INDEX_DEFS[key]
+        if source:
+            by_source = defn.get('expr_by_source', {})
+            if source in by_source:
+                return by_source[source]
+        return defn['expr']
 
     @classmethod
     def get_def(cls, key: str) -> Dict:
@@ -281,6 +337,258 @@ class IndexLibrary:
         """删除自定义指数（内置指数亦可删除，谨慎使用）。"""
         if key in cls._INDEX_DEFS:
             del cls._INDEX_DEFS[key]
+
+    # 各数据源可用波段词表（用于自定义指数公式校验）。
+    # 键与 defn['applicable'] 中的字符串保持一致；值为该源合法波段名集合。
+    BAND_VOCAB = {
+        'Landsat 8/9 OLI': [f'B{i}' for i in range(1, 12)],          # B1..B11
+        'Landsat 7 ETM+': [f'B{i}' for i in range(1, 9)],            # B1..B8
+        'Landsat 5 TM': [f'B{i}' for i in range(1, 8)],              # B1..B7
+        'Sentinel-2 MSI': [f'B{i}' for i in range(1, 13)] + ['B8A'], # B1..B12 + B8A
+        'ASTER': [f'B{i}' for i in range(1, 15)],                    # B1..B14 (VNIR+SWIR+TIR)
+        'WorldView': [f'B{i}' for i in range(1, 9)],                 # B1..B8 (多光谱；WV-3 另有 SWIR8)
+    }
+
+    @classmethod
+    def validate_index_expr(cls, expr: str, source: Optional[str] = None,
+                            available_bands: Optional[List[str]] = None) -> Dict:
+        """
+        校验自定义指数表达式，返回诊断信息。
+
+        校验内容：
+          1. 可解析为 ast 表达式；
+          2. 仅含 safe_eval_expr 允许节点（常量/波段名/四则/一元/白名单函数）；
+          3. 引用的波段名（B1..）合法：
+             - 若给定 source 且词表存在 -> 必须在 BAND_VOCAB[source] 中；
+             - 若给定 available_bands -> 必须在其内；
+             - 否则仅做形如 'B<数字>' 的宽松校验。
+
+        Returns:
+            {'ok': bool, 'error': str, 'referenced_bands': list, 'needs_source': bool}
+        """
+        import ast as _ast
+        expr = (expr or '').strip()
+        result = {'ok': False, 'error': '', 'referenced_bands': [], 'needs_source': False}
+
+        if not expr:
+            result['error'] = '表达式为空'
+            return result
+
+        # 语法解析
+        try:
+            tree = _ast.parse(expr, mode='eval')
+        except SyntaxError as e:
+            result['error'] = f'语法错误: {e}'
+            return result
+
+        referenced = []
+        allowed_funcs = {'sqrt', 'log', 'log10', 'exp', 'abs', 'sin', 'cos', 'tan',
+                         'max', 'min', 'clip', 'where'}
+        allowed_binops = (_ast.Add, _ast.Sub, _ast.Mult,
+                          _ast.Div, _ast.Pow, _ast.Mod)
+        allowed_unary = (_ast.UAdd, _ast.USub)
+
+        def visit(node):
+            if isinstance(node, _ast.Expression):
+                return visit(node.body)
+            if isinstance(node, _ast.Constant):
+                if not isinstance(node.value, (int, float)):
+                    raise ValueError(f'不支持的常量: {node.value!r}')
+                return
+            if isinstance(node, _ast.Name):
+                name = node.id
+                if name in allowed_funcs:
+                    return
+                # 波段名：优先匹配可用波段（大小写不敏感），否则宽松接受 B<数字>
+                if available_bands and (name in available_bands
+                                        or name.upper() in {b.upper() for b in available_bands}):
+                    referenced.append(name)
+                    return
+                if name[:1].upper() == 'B' and name[1:].isdigit():
+                    referenced.append(name)
+                    return
+                raise ValueError(f'未定义的变量或函数: {name}')
+            if isinstance(node, _ast.BinOp):
+                if type(node.op) not in allowed_binops:
+                    raise ValueError(f'不支持的运算符: {type(node.op).__name__}')
+                visit(node.left); visit(node.right)
+                return
+            if isinstance(node, _ast.UnaryOp):
+                if type(node.op) not in allowed_unary:
+                    raise ValueError(f'不支持的一元运算符: {type(node.op).__name__}')
+                visit(node.operand)
+                return
+            if isinstance(node, _ast.Call):
+                if not isinstance(node.func, _ast.Name) or node.func.id not in allowed_funcs:
+                    raise ValueError('表达式中只允许调用白名单函数 (sqrt/log/abs/...)')
+                for a in node.args:
+                    visit(a)
+                for kw in node.keywords:
+                    visit(kw.value)
+                return
+            raise ValueError(f'不支持的语法: {type(node).__name__}')
+
+        try:
+            visit(tree)
+        except ValueError as e:
+            result['error'] = str(e)
+            return result
+
+        referenced = sorted(set(referenced), key=lambda s: (not s[0].isupper(), s))
+        result['referenced_bands'] = referenced
+
+        # 波段名合法性（按源词表）
+        vocab = None
+        if source and source in cls.BAND_VOCAB:
+            vocab = set(cls.BAND_VOCAB[source])
+        elif available_bands:
+            vocab = set(available_bands)
+        if vocab:
+            bad = [b for b in referenced if b not in vocab and b.upper() not in {v.upper() for v in vocab}]
+            if bad:
+                result['error'] = (
+                    f'波段 {", ".join(bad)} 不在数据源「{source or "所选"}」的可用波段中。'
+                    f'可用: {", ".join(sorted(vocab))}'
+                )
+                return result
+
+        if not referenced:
+            # 纯常数表达式（如 "1.0"）允许但无意义；给出提示而非报错
+            result['error'] = '表达式未引用任何波段（请检查波段名，如 B4/B5）'
+            result['needs_source'] = bool(source)
+            result['ok'] = False
+            return result
+
+        result['ok'] = True
+        result['error'] = ''
+        return result
+
+    @classmethod
+    def list_plugin_indices(cls, plugin_dir: Optional[Path] = None) -> List[Tuple[str, Dict, str]]:
+        """列出插件目录下所有自定义指数：(key, defn, file_path)。"""
+        if plugin_dir is None:
+            plugin_dir = cls.get_user_plugin_dir()
+        plugin_dir = Path(plugin_dir)
+        out = []
+        if not plugin_dir.exists():
+            return out
+        for path in sorted(plugin_dir.glob('*.json')):
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                for key, defn in data.items():
+                    if isinstance(defn, dict) and 'expr' in defn:
+                        out.append((key, defn, str(path)))
+            except Exception as e:
+                logger.warning(f"读取插件文件 {path} 失败: {e}")
+        return out
+
+    @classmethod
+    def write_plugin_index(cls, key: str, expr: str, name_cn: str = '', desc: str = '',
+                           applicable: Optional[List[str]] = None,
+                           plugin_file: Optional[Path] = None,
+                           overwrite: bool = False) -> Path:
+        """
+        将自定义矿物指数固化（写入）到插件 JSON 文件。
+
+        会先调用 validate_index_expr(expr, source=applicable[0] if applicable else None)。
+        默认写至用户插件目录的 custom_indices.json；plugin_file 可指定具体文件。
+        返回写入的文件路径。
+        """
+        key = (key or '').strip()
+        if not key:
+            raise ValueError('指数 key 不能为空')
+        source = applicable[0] if applicable else None
+        diag = cls.validate_index_expr(expr, source=source)
+        if not diag['ok']:
+            raise ValueError(f'指数公式校验未通过: {diag["error"]}')
+
+        if plugin_file is None:
+            plugin_dir = cls.get_user_plugin_dir()
+            plugin_file = plugin_dir / 'custom_indices.json'
+        plugin_file = Path(plugin_file)
+        plugin_file.parent.mkdir(parents=True, exist_ok=True)
+
+        data = {}
+        if plugin_file.exists():
+            try:
+                with open(plugin_file, 'r', encoding='utf-8') as f:
+                    data = json.load(f) or {}
+            except Exception as e:
+                logger.warning(f"读取已有插件文件失败，将以新文件覆盖: {e}")
+                data = {}
+        if key in data and not overwrite:
+            raise ValueError(f'key「{key}」已存在于 {plugin_file.name}，请改名或勾选覆盖')
+        data[key] = {
+            'expr': expr,
+            'name_cn': name_cn or key,
+            'desc': desc or f'自定义矿物指数: {expr}',
+            'applicable': applicable or [],
+        }
+        with open(plugin_file, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        logger.info(f"已写入自定义指数 {key} -> {plugin_file}")
+        return plugin_file
+
+    @classmethod
+    def remove_plugin_index(cls, key: str, plugin_file: Optional[Path] = None) -> bool:
+        """从插件文件中删除一个自定义指数。返回是否删除成功。"""
+        if plugin_file is None:
+            plugin_dir = cls.get_user_plugin_dir()
+            # 在所有插件文件中查找并删除
+            found = False
+            for path in sorted(plugin_dir.glob('*.json')):
+                try:
+                    with open(path, 'r', encoding='utf-8') as f:
+                        data = json.load(f) or {}
+                    if key in data:
+                        del data[key]
+                        with open(path, 'w', encoding='utf-8') as fw:
+                            json.dump(data, fw, ensure_ascii=False, indent=2)
+                        found = True
+                except Exception as e:
+                    logger.warning(f"处理插件文件 {path} 失败: {e}")
+            if found:
+                cls.reload_plugins(reset=True)  # 同步内存状态
+            return found
+        plugin_file = Path(plugin_file)
+        if not plugin_file.exists():
+            return False
+        with open(plugin_file, 'r', encoding='utf-8') as f:
+            data = json.load(f) or {}
+        if key not in data:
+            return False
+        del data[key]
+        with open(plugin_file, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        cls.reload_plugins(reset=True)  # 同步内存状态
+        return True
+
+    @classmethod
+    def reset_builtins(cls):
+        """将 _INDEX_DEFS 复位为初始内置指数（清空所有插件与运行时注册）。"""
+        cls._INDEX_DEFS = {
+            k: v for k, v in {
+                **cls._LANDSAT8_INDEX_DEFS,
+                **cls._ASTER_INDEX_DEFS,
+                **cls._SENTINEL2_INDEX_DEFS,
+                **cls._ALTERATION_INDEX_DEFS,
+            }.items()
+        }
+        cls._BUILTIN_KEYS = set(cls._INDEX_DEFS.keys())
+
+    @classmethod
+    def reload_plugins(cls, reset: bool = True) -> int:
+        """
+        重新从插件目录热加载所有自定义指数。
+
+        reset=True（默认）：先复位为内置指数再加载，保证删除/改名后内存状态与磁盘一致。
+        reset=False：在现有 _INDEX_DEFS 基础上追加（用于启动时增量加载）。
+        返回加载个数。
+        """
+        if reset:
+            cls.reset_builtins()
+        return cls.load_plugins()
 
     @classmethod
     def get_user_plugin_dir(cls) -> Path:
@@ -357,7 +665,8 @@ def band_ratio(rs_data, numerator: str, denominator: str, eps: float = 1e-9) -> 
 
 
 def compute_index(rs_data, index_key: str) -> np.ndarray:
-    """按索引名称计算指数。"""
+    """按索引名称计算指数，自动根据数据源选择对应波段公式。"""
     from .band_math import safe_eval_expr
-    expr = IndexLibrary.get_expr(index_key)
+    source = getattr(rs_data, 'source', None)
+    expr = IndexLibrary.get_expr(index_key, source=source)
     return safe_eval_expr(rs_data, expr)

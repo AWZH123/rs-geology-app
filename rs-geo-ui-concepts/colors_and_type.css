@@ -1,0 +1,73 @@
+/* Remote Sensing Geology — UI Design Concept Brand CSS */
+/* Brand prefix: rsgeo */
+
+:root {
+  /* Core palette — earth science inspired */
+  --rsgeo-background: #1a1f2e;
+  --rsgeo-foreground: #e8ecf4;
+  --rsgeo-card: #242b3d;
+  --rsgeo-card-foreground: #e8ecf4;
+  --rsgeo-popover: #2d3548;
+  --rsgeo-popover-foreground: #e8ecf4;
+  --rsgeo-primary: #4a9bd9;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #6b7a94;
+  --rsgeo-muted-foreground: #c0c9d8;
+  --rsgeo-border: #353e52;
+  --rsgeo-input: #2a3246;
+  --rsgeo-ring: #4a9bd9;
+
+  /* Semantic state colors */
+  --rsgeo-state-success: #34d399;
+  --rsgeo-state-warning: #fbbf24;
+  --rsgeo-state-error: #f87171;
+  --rsgeo-state-info: #60a5fa;
+
+  /* Radius scale */
+  --rsgeo-radius-sm: 4px;
+  --rsgeo-radius-md: 8px;
+  --rsgeo-radius-lg: 12px;
+  --rsgeo-radius-xl: 16px;
+
+  /* Typography */
+  --rsgeo-font-sans: "PingFang SC", "Source Han Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --rsgeo-font-mono: "JetBrains Mono", "Fira Code", "SF Mono", monospace;
+}
+
+/* Light variant for scheme 2 */
+.light {
+  --rsgeo-background: #f7f8fa;
+  --rsgeo-foreground: #1a1f2e;
+  --rsgeo-card: #ffffff;
+  --rsgeo-card-foreground: #1a1f2e;
+  --rsgeo-popover: #ffffff;
+  --rsgeo-popover-foreground: #1a1f2e;
+  --rsgeo-primary: #2d7cba;
+  --rsgeo-primary-foreground: #ffffff;
+  --rsgeo-muted: #e5e8ed;
+  --rsgeo-muted-foreground: #6b7a94;
+  --rsgeo-border: #dce1e8;
+  --rsgeo-input: #f0f2f5;
+  --rsgeo-ring: #2d7cba;
+}
+
+/* Semantic fallback tokens */
+@theme inline {
+  --color-background: var(--rsgeo-background);
+  --color-foreground: var(--rsgeo-foreground);
+  --color-card: var(--rsgeo-card);
+  --color-card-foreground: var(--rsgeo-card-foreground);
+  --color-popover: var(--rsgeo-popover);
+  --color-popover-foreground: var(--rsgeo-popover-foreground);
+  --color-primary: var(--rsgeo-primary);
+  --color-primary-foreground: var(--rsgeo-primary-foreground);
+  --color-muted: var(--rsgeo-muted);
+  --color-muted-foreground: var(--rsgeo-muted-foreground);
+  --color-border: var(--rsgeo-border);
+  --color-input: var(--rsgeo-input);
+  --color-ring: var(--rsgeo-ring);
+  --radius-sm: var(--rsgeo-radius-sm);
+  --radius-md: var(--rsgeo-radius-md);
+  --radius-lg: var(--rsgeo-radius-lg);
+  --radius-xl: var(--rsgeo-radius-xl);
+}

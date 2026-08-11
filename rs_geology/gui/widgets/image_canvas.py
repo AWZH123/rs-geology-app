@@ -18,6 +18,7 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as Navigatio
 from matplotlib.figure import Figure
 from matplotlib.collections import LineCollection
 from matplotlib.patches import Rectangle, Polygon
+import matplotlib.pyplot as plt
 import logging
 
 logger = logging.getLogger('rs_geology')
@@ -97,6 +98,10 @@ class ImageCanvas(QWidget):
         self._roi_patch = None
         self._poly_points = []
         self._poly_line = None
+        self._vertex_markers = []
+        self._roi_text = None
+        self._roi_start = None
+        self._roi_dragging = False
         self._profile_line = None
         self._profile_points = []
 
@@ -204,10 +209,9 @@ class ImageCanvas(QWidget):
         self._clear_vector()
         self.axes.clear()
         self.axes.set_title(title or self.title)
-        n_classes = int(labels.max()) + 1
+        n_classes = int(np.nanmax(labels)) + 1 if labels.size > 0 else 1
         if colors is None:
-            import matplotlib as mpl
-            colors = mpl.colormaps.get_cmap('tab10').resampled(n_classes)
+            colors = matplotlib.colormaps['tab10'].resampled(max(n_classes, 1))
         self._im = self.axes.imshow(labels, cmap=colors, alpha=alpha, interpolation='nearest')
         self.axes.axis('off')
         self.canvas.draw_idle()
@@ -390,7 +394,21 @@ class ImageCanvas(QWidget):
             except Exception:
                 pass
             self._poly_line = None
+        for marker in self._vertex_markers:
+            try:
+                marker.remove()
+            except Exception:
+                pass
+        self._vertex_markers.clear()
+        if self._roi_text is not None:
+            try:
+                self._roi_text.remove()
+            except Exception:
+                pass
+            self._roi_text = None
         self._poly_points = []
+        self._roi_start = None
+        self._roi_dragging = False
         self.canvas.draw_idle()
 
     def _clear_profile_draft(self):
@@ -419,31 +437,34 @@ class ImageCanvas(QWidget):
             return
 
         if self._mode == 'roi_rect':
-            self._handle_roi_rect_click(x, y)
+            self._roi_start = (x, y)
+            self._roi_dragging = True
+            self._poly_points = [self._roi_start]
         elif self._mode == 'roi_poly':
-            self._handle_roi_poly_click(x, y)
+            if event.dblclick and len(self._poly_points) >= 3:
+                self._finalize_polygon()
+            else:
+                self._poly_points.append((x, y))
+                self._update_poly_line()
         elif self._mode == 'profile':
             self._handle_profile_click(x, y)
 
     def _on_mouse_release(self, event):
         if self._swipe_active:
             self._swipe_dragging = False
-
-    def _handle_roi_rect_click(self, x, y):
-        if not self._poly_points:
-            self._poly_points = [(x, y)]
-        elif len(self._poly_points) == 1:
-            x0, y0 = self._poly_points[0]
-            roi = ROI(ROI.ROI_RECT, (x0, y0, x, y), name=f"矩形ROI_{len(self._roi_list)+1}")
-            self._roi_list.append(roi)
-            self._draw_roi(roi)
-            self._poly_points = []
-            self._clear_roi_draft()
-            self.roiCreated.emit(roi)
-
-    def _handle_roi_poly_click(self, x, y):
-        self._poly_points.append((x, y))
-        self._update_poly_line()
+            return
+        if self._mode != 'roi_rect' or not self._roi_dragging:
+            return
+        x, y = event.xdata, event.ydata
+        if x is None or y is None or self._roi_start is None:
+            self._roi_dragging = False
+            return
+        x0, y0 = self._roi_start
+        roi = ROI(ROI.ROI_RECT, (x0, y0, x, y), name=f"矩形ROI_{len(self._roi_list)+1}")
+        self._roi_list.append(roi)
+        self._draw_roi(roi)
+        self._clear_roi_draft()
+        self.roiCreated.emit(roi)
 
     def _handle_profile_click(self, x, y):
         self._profile_points.append((x, y))
@@ -460,13 +481,73 @@ class ImageCanvas(QWidget):
 
     def _update_poly_line(self):
         if self._poly_line is not None:
-            self._poly_line.remove()
+            try:
+                self._poly_line.remove()
+            except Exception:
+                pass
+            self._poly_line = None
         pts = np.array(self._poly_points)
         if len(pts) > 1:
-            self._poly_line, = self.axes.plot(pts[:, 0], pts[:, 1], 'r.-')
+            self._poly_line, = self.axes.plot(pts[:, 0], pts[:, 1], 'r.-', markersize=8)
         elif len(pts) == 1:
-            self._poly_line, = self.axes.plot(pts[0, 0], pts[0, 1], 'r.')
+            self._poly_line, = self.axes.plot(pts[0, 0], pts[0, 1], 'r.', markersize=8)
+        self._update_vertex_markers()
         self.canvas.draw_idle()
+
+    def _update_vertex_markers(self):
+        for marker in self._vertex_markers:
+            try:
+                marker.remove()
+            except Exception:
+                pass
+        self._vertex_markers.clear()
+        for pt in self._poly_points:
+            marker, = self.axes.plot(pt[0], pt[1], 'ro', markersize=5)
+            self._vertex_markers.append(marker)
+
+    def _update_roi_preview(self, x, y):
+        if self._roi_patch is not None:
+            try:
+                self._roi_patch.remove()
+            except Exception:
+                pass
+        if self._roi_start is None:
+            return
+        x0, y0 = self._roi_start
+        self._roi_patch = Rectangle(
+            (min(x0, x), min(y0, y)), abs(x - x0), abs(y - y0),
+            linewidth=2, edgecolor='yellow', facecolor='yellow', alpha=0.15,
+            linestyle='--')
+        self.axes.add_patch(self._roi_patch)
+        self.canvas.draw_idle()
+
+    def _update_polygon_preview(self, x, y):
+        if not self._poly_points:
+            return
+        pts = np.array(self._poly_points + [(x, y)])
+        if self._poly_line is not None:
+            try:
+                self._poly_line.remove()
+            except Exception:
+                pass
+        if len(pts) > 1:
+            self._poly_line, = self.axes.plot(pts[:, 0], pts[:, 1], 'r.-', markersize=8)
+        self.canvas.draw_idle()
+
+    def _finalize_polygon(self):
+        if len(self._poly_points) < 3:
+            return
+        roi = ROI(ROI.ROI_POLY, self._poly_points.copy(), name=f"多边形ROI_{len(self._roi_list)+1}")
+        self._roi_list.append(roi)
+        self._draw_roi(roi)
+        self._clear_roi_draft()
+        self.roiCreated.emit(roi)
+
+    def _remove_last_vertex(self):
+        if not self._poly_points:
+            return
+        self._poly_points.pop()
+        self._update_poly_line()
 
     def _draw_roi(self, roi: ROI):
         if roi.roi_type == ROI.ROI_RECT:
@@ -477,6 +558,9 @@ class ImageCanvas(QWidget):
             patch = Polygon(roi.coords, closed=True, linewidth=2,
                             edgecolor='yellow', facecolor='none')
         self.axes.add_patch(patch)
+        self._roi_text = self.axes.text(
+            roi.bounds()[0], roi.bounds()[1], roi.name,
+            color='yellow', fontsize=9, ha='left', va='bottom')
         self.canvas.draw_idle()
 
     def _draw_profile_line(self, p1, p2):
@@ -486,12 +570,10 @@ class ImageCanvas(QWidget):
         self.canvas.draw_idle()
 
     def _on_key_press(self, event):
-        if event.key == 'enter' and self._mode == 'roi_poly' and len(self._poly_points) >= 3:
-            roi = ROI(ROI.ROI_POLY, self._poly_points.copy(), name=f"多边形ROI_{len(self._roi_list)+1}")
-            self._roi_list.append(roi)
-            self._draw_roi(roi)
-            self._clear_roi_draft()
-            self.roiCreated.emit(roi)
+        if self._mode == 'roi_poly' and event.key == 'enter' and len(self._poly_points) >= 3:
+            self._finalize_polygon()
+        elif self._mode == 'roi_poly' and event.key == 'backspace':
+            self._remove_last_vertex()
         elif event.key == 'escape':
             if self._swipe_active:
                 self.stop_swipe()
@@ -505,28 +587,45 @@ class ImageCanvas(QWidget):
     def clear_rois(self):
         self._roi_list.clear()
         self._clear_roi_draft()
-        # 移除已绘制的 ROI patch（黄色边框）
+        # 移除已绘制的 ROI patch（黄色边框）和标签
         for patch in list(self.axes.patches):
             if isinstance(patch, (Rectangle, Polygon)):
                 try:
                     patch.remove()
                 except Exception:
                     pass
+        for text in list(self.axes.texts):
+            try:
+                text.remove()
+            except Exception:
+                pass
+        self._roi_text = None
         self.canvas.draw_idle()
 
     def _on_mouse_move(self, event):
         if event.inaxes != self.axes or self._im is None:
             return
-        if self._swipe_active and self._swipe_dragging:
-            split = event.xdata if self._swipe_orientation == 'vertical' else event.ydata
-            if split is not None:
-                self._update_swipe(split)
+        x, y = event.xdata, event.ydata
+        if x is None or y is None:
             return
-        x, y = int(event.xdata + 0.5), int(event.ydata + 0.5)
+
+        if self._swipe_active and self._swipe_dragging:
+            split = x if self._swipe_orientation == 'vertical' else y
+            self._update_swipe(split)
+            return
+
+        if self._mode == 'roi_rect' and self._roi_dragging:
+            self._update_roi_preview(x, y)
+            return
+        if self._mode == 'roi_poly' and self._poly_points:
+            self._update_polygon_preview(x, y)
+            return
+
+        ix, iy = int(x + 0.5), int(y + 0.5)
         arr = self._im.get_array()
         h, w = arr.shape[:2]
-        if 0 <= x < w and 0 <= y < h:
-            val = arr[y, x]
+        if 0 <= ix < w and 0 <= iy < h:
+            val = arr[iy, ix]
             if isinstance(val, np.ndarray):
                 val = float(np.mean(val))
-            self.pixelHovered.emit(x, y, float(val))
+            self.pixelHovered.emit(ix, iy, float(val))

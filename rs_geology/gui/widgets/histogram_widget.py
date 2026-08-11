@@ -8,6 +8,7 @@ from PyQt5.QtCore import pyqtSignal
 import numpy as np
 import matplotlib
 matplotlib.use('Qt5Agg')
+import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import logging
@@ -99,7 +100,8 @@ class HistogramWidget(QWidget):
             self.axes.set_title(f"{title}: 无有效数据")
             return
         unique, counts = np.unique(values, return_counts=True)
-        self.axes.bar(unique, counts, color='tab10')
+        colors = [plt.cm.tab10(i % 10) for i in range(len(unique))]
+        self.axes.bar(unique, counts, color=colors)
         self.axes.set_title(title)
         self.axes.set_xlabel("类别")
         self.axes.set_ylabel("像元数")

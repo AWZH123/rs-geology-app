@@ -145,14 +145,31 @@ _APP_DEFAULTS = {
 }
 
 
-# ---------- 加载/保存用户配置 ----------
-# 默认使用用户主目录；沙箱/无权限环境回退到当前工作目录
-_CONFIG_DIR = Path.home() / '.rs_geology'
-try:
-    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-except (PermissionError, OSError):
-    _CONFIG_DIR = Path.cwd() / '.rs_geology'
-    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+ # ---------- 加载/保存用户配置 ----------
+# 优先使用当前工作目录下的 .rs_geology，便于沙箱/无权限环境；
+# 若不可写再回退到用户主目录。
+def _resolve_config_dir() -> Path:
+    candidates = [Path.cwd() / '.rs_geology', Path.home() / '.rs_geology']
+    for candidate in candidates:
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            test_file = candidate / '.write_test'
+            with open(test_file, 'a', encoding='utf-8'):
+                pass
+            try:
+                test_file.unlink(missing_ok=True)
+            except (OSError, SystemExit):
+                # 受限/沙箱环境下删除自检临时文件可能被安全拦截；
+                # 这只是清理动作，不应影响配置目录解析
+                pass
+            return candidate
+        except (PermissionError, OSError):
+            continue
+    # 若全部不可写，则返回 cwd 下的目录，由后续调用自行处理异常
+    return candidates[0]
+
+
+_CONFIG_DIR = _resolve_config_dir()
 _CONFIG_FILE = _CONFIG_DIR / 'settings.json'
 
 
