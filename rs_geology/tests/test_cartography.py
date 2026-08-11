@@ -8,6 +8,7 @@ import tempfile
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 
 # 确保项目根在 sys.path
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -17,6 +18,9 @@ if ROOT not in sys.path:
 from rs_geology.core.evidence import UnifiedGrid
 from rs_geology.core.mapping.cartography import (
     make_prospectivity_map,
+    make_publication_prospectivity,
+    annotate_targets,
+    add_target_legend,
     make_alteration_composite,
     make_evidence_overview,
     save_figure_png,
@@ -103,3 +107,58 @@ def test_prospectivity_map_overlay():
     fig = make_prospectivity_map(_prob(), grid=_geo_grid(),
                                  overlay=_prob() > 0.8)
     assert len(fig.axes) >= 2
+
+
+def _targets(n=2):
+    rng = np.random.default_rng(7)
+    ts = []
+    for i in range(n):
+        ts.append({'id': f'T{i+1}', 'rank': i + 1,
+                   'cx': float(rng.uniform(0.3, 0.7)),
+                   'cy': float(rng.uniform(0.3, 0.7))})
+    return ts
+
+
+def test_annotate_and_legend_no_grid():
+    # 无 grid 时 cx/cy 视为像素坐标，不应抛错
+    fig, ax = plt.subplots()
+    ts = _targets()
+    annotate_targets(ax, ts, grid=None)
+    add_target_legend(ax, ts)
+    # 至少画了 2 个靶区圆点 + 1 个图例
+    assert len(ax.lines) >= len(ts)
+    assert ax.get_legend() is not None
+    plt.close(fig)
+
+
+def test_annotate_empty_noop():
+    fig, ax = plt.subplots()
+    annotate_targets(ax, [], grid=None)
+    add_target_legend(ax, [])
+    assert ax.get_legend() is None
+    plt.close(fig)
+
+
+def test_publication_prospectivity_two_axes():
+    ts = _targets(3)
+    fig = make_publication_prospectivity(
+        _prob(), grid=_geo_grid(), deposit_points=np.array([[0.5, 0.5]]),
+        targets=ts)
+    # 左：地图轴 + colorbar 轴；右：直方图轴 -> 至少 3 个轴
+    assert len(fig.axes) >= 3
+    save_figure_png(fig, os.path.join(tempfile.gettempdir(), '_t_pub.png'))
+    plt.close(fig)
+
+
+def test_publication_prospectivity_no_targets():
+    # 无靶区时也应返回含直方图的两子图图，不抛错
+    fig = make_publication_prospectivity(_prob(), grid=_proj_grid())
+    assert len(fig.axes) >= 2
+    plt.close(fig)
+
+
+def test_prospectivity_map_with_targets():
+    ts = _targets(2)
+    fig = make_prospectivity_map(_prob(), grid=_geo_grid(), targets=ts)
+    assert len(fig.axes) >= 2
+    plt.close(fig)

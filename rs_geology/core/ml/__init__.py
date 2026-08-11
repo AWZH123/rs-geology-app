@@ -39,3 +39,12 @@ from .independent_validation import (
     omission_analysis,
     plot_independent_validation,
 )
+from .volume import (
+    make_volume_grid,
+    build_volume_stack,
+    volume_predict_map,
+    volume_max_projection,
+    volume_vertical_profile,
+    plot_volume_slices,
+    plot_depth_profile,
+)

@@ -241,10 +241,31 @@ def build_prospectivity_report(meta: Dict) -> str:
         if meta.get('targets_rows'):
             html += _targets_table(meta['targets_rows'])
         html += _img_tag(meta.get('targets_png'), '找矿靶区')
+        if meta.get('publication_png'):
+            html += _img_tag(meta['publication_png'], '论文级成矿有利度图（靶区编号 + 概率直方图）')
+            html += '<p class="muted">左：成矿有利度主图（金色编号为找矿靶区，按有利度排序）；' \
+                    '右：有利度概率分布直方图，红色虚线为均值+1σ 高值阈值。</p>'
+
+    if meta.get('volume_png'):
+        vi = meta.get('volume_info', {})
+        vol_rows = {
+            '深度层': str(vi.get('n_layers', '—')),
+            '顶部深度(m)': str(vi.get('depth_top', '—')),
+            '底部深度(m)': str(vi.get('depth_bottom', '—')),
+            '最大投影有利度范围': (f"{vi.get('max_min', float('nan')):.3f}–"
+                                  f"{vi.get('max_max', float('nan')):.3f}"),
+        }
+        html += f"""
+<h2>7. 三维深部预测（体素）</h2>
+{_kv_table(vol_rows)}
+{_img_tag(meta['volume_png'], '三维深部有利度预测')}
+<p class="muted">沿深度方向以「深度」为附加特征预测三维有利度体，最大投影图反映最有利深度层；"
+"深部有利区可支撑三维增储与深部成矿结构面刻画。</p>
+"""
 
     if notes:
         html += f"""
-<h2>7. 结论与说明</h2>
+<h2>8. 结论与说明</h2>
 <div class="note">{notes}</div>
 """
     html += "\n</body>\n</html>\n"

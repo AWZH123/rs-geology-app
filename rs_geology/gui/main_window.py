@@ -477,18 +477,24 @@ class MainWindow(QMainWindow):
         self.btn_uncertainty.clicked.connect(self._open_uncertainty)
         layout.addWidget(unc_box)
 
-        # 集成 / 校准 / 敏感性（阶段2深化）
-        deep_box = QGroupBox("集成 / 校准 / 敏感性（阶段2深化）")
+        # 集成 / 校准 / 敏感性 / 深部（阶段2）
+        deep_box = QGroupBox("集成 / 校准 / 敏感性 / 深部（阶段2）")
         deep_layout = QGridLayout(deep_box)
         self.btn_ensemble = QPushButton("多模型集成预测")
         self.btn_calibration = QPushButton("概率校准（后验）")
         self.btn_sensitivity = QPushButton("敏感性分析")
+        self.btn_volume = QPushButton("三维深部预测（体素）")
         deep_layout.addWidget(self.btn_ensemble, 0, 0)
         deep_layout.addWidget(self.btn_calibration, 0, 1)
         deep_layout.addWidget(self.btn_sensitivity, 1, 0, 1, 2)
+        deep_layout.addWidget(self.btn_volume, 2, 0, 1, 2)
+        self.btn_potential = QPushButton("重磁位场变换（深部证据）")
+        deep_layout.addWidget(self.btn_potential, 3, 0, 1, 2)
         self.btn_ensemble.clicked.connect(self._run_ensemble)
         self.btn_calibration.clicked.connect(self._run_calibration)
         self.btn_sensitivity.clicked.connect(self._run_sensitivity)
+        self.btn_volume.clicked.connect(self._open_volume)
+        self.btn_potential.clicked.connect(self._open_potential)
         layout.addWidget(deep_box)
 
         # 综合信息与靶区（三位一体 / 靶区 / 验证，课题-论文门槛）
@@ -507,6 +513,22 @@ class MainWindow(QMainWindow):
         self.btn_neg_sample.clicked.connect(self._run_negative_sampling)
         self.btn_indep_val.clicked.connect(self._run_independent_validation)
         layout.addWidget(comp_box)
+
+        # GIS 叠置分析（锦上添花）
+        gis_box = QGroupBox("GIS 叠置分析（锦上添花）")
+        gis_layout = QHBoxLayout(gis_box)
+        self.btn_gis = QPushButton("GIS 叠置 / 专属性分析")
+        gis_layout.addWidget(self.btn_gis)
+        self.btn_gis.clicked.connect(self._open_gis)
+        layout.addWidget(gis_box)
+
+        # 工作流复现（锦上添花）
+        proj_box = QGroupBox("工作流复现（锦上添花）")
+        proj_layout = QHBoxLayout(proj_box)
+        self.btn_project = QPushButton("项目配置 保存/加载")
+        proj_layout.addWidget(self.btn_project)
+        self.btn_project.clicked.connect(self._open_project)
+        layout.addWidget(proj_box)
 
         # 结果文本
         self.ml_text = QTextEdit()
@@ -888,6 +910,16 @@ class MainWindow(QMainWindow):
     def _run_sensitivity(self):
         self.ml_controller.run_sensitivity()
 
+    def _open_volume(self):
+        from .widgets.volume_dialog import VolumeDialog
+        dlg = VolumeDialog(self, parent=self)
+        dlg.exec_()
+
+    def _open_potential(self):
+        from .widgets.potential_dialog import PotentialFieldDialog
+        dlg = PotentialFieldDialog(self, parent=self)
+        dlg.exec_()
+
     def _run_spatial_cv(self):
         self.ml_controller.run_spatial_cv()
 
@@ -906,6 +938,16 @@ class MainWindow(QMainWindow):
 
     def _run_independent_validation(self):
         self.ml_controller.run_independent_validation()
+
+    def _open_gis(self):
+        from .widgets.gis_dialog import GisOverlayDialog
+        dlg = GisOverlayDialog(self, parent=self)
+        dlg.exec_()
+
+    def _open_project(self):
+        from .widgets.project_dialog import ProjectDialog
+        dlg = ProjectDialog(self, parent=self)
+        dlg.exec_()
 
     def _refresh_raster_features(self):
         self.ml_controller.refresh_raster_features()

@@ -14,6 +14,7 @@ from PyQt5.QtCore import Qt
 
 from ...core.mapping.cartography import (
     make_prospectivity_map,
+    make_publication_prospectivity,
     make_alteration_composite,
     make_evidence_overview,
     save_figure_png,
@@ -59,6 +60,10 @@ class CartographyDialog(QDialog):
         self.combo_cmap.addItems(_CMAPS)
         ppl.addWidget(self.combo_cmap, 2, 1)
         self.stack.addWidget(self.panel_prosp)
+
+        # 论文级排版开关（含靶区编号 + 概率直方图）
+        self.chk_publish = QCheckBox('论文级排版（靶区编号 + 概率直方图）')
+        ppl.addWidget(self.chk_publish, 3, 0, 1, 2)
 
         # ---- 综合蚀变面板 ----
         self.panel_alt = QWidget()
@@ -175,11 +180,21 @@ class CartographyDialog(QDialog):
             ov = self.combo_overlay.currentText()
             if ov and ov != '（无）':
                 overlay = self._get_layer_array(ov)
+            targets = self._targets()
+            if self.chk_publish.isChecked() and targets:
+                return make_publication_prospectivity(
+                    prob, grid=grid, title=f'{name}（{method}）',
+                    cmap=self.combo_cmap.currentText(),
+                    deposit_points=deposit_points, scale_bar=sb,
+                    north_arrow=na, graticule=gr, overlay=overlay,
+                    targets=targets)
             return make_prospectivity_map(
                 prob, grid=grid, title=f'{name}（{method}）',
                 cmap=self.combo_cmap.currentText(),
                 deposit_points=deposit_points, scale_bar=sb,
-                north_arrow=na, graticule=gr, overlay=overlay)
+                north_arrow=na, graticule=gr, overlay=overlay,
+                targets=targets)
+
         elif typ == '综合蚀变图':
             rn, gn, bn = (self.combo_red.currentText(),
                           self.combo_green.currentText(),
@@ -203,6 +218,10 @@ class CartographyDialog(QDialog):
             return make_evidence_overview(
                 layers, grid=grid, title='证据层概览',
                 scale_bar=sb, north_arrow=na, graticule=gr)
+
+    def _targets(self):
+        """取当前会话的找矿靶区（来自批处理②靶区圈定与排序）。"""
+        return getattr(self.main_window, 'last_targets', None)
 
     def _single_map_array(self):
         """返回可导出单张 GeoTIFF 的 2D 数组（仅有利度图支持）。"""

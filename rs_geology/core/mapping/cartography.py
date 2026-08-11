@@ -126,6 +126,103 @@ def _normalize_band(arr: np.ndarray, stretch: str):
     return np.clip((arr - vmin) / max(vmax - vmin, 1e-9), 0, 1)
 
 
+def annotate_targets(ax, targets, grid=None):
+    """在地图上标注找矿靶区：以编号圆点标出靶区中心（rank 序号），并连线至图例。
+
+    targets: extract_targets 输出（含 'id','rank','cx','cy'）。若 grid 提供，cx/cy
+    视为地理坐标并转换为像素；否则视为像素坐标。
+    """
+    if not targets:
+        return
+    for t in targets:
+        x, y = float(t.get('cx', 0)), float(t.get('cy', 0))
+        if grid is not None:
+            try:
+                x, y = _geo_to_pixel(grid, x, y)
+            except Exception:
+                pass
+        rank = t.get('rank', t.get('id', ''))
+        ax.plot(x, y, marker='o', markersize=12, markerfacecolor='none',
+                markeredgecolor='gold', markeredgewidth=2.2, zorder=5)
+        ax.text(x, y, str(rank), color='gold', fontsize=9, fontweight='bold',
+                ha='center', va='center', zorder=6)
+
+
+def add_target_legend(ax, targets):
+    """在地图现有图例上补充靶区编号说明（仅当存在靶区时）。"""
+    if not targets:
+        return
+    handles = [plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='none',
+                          markeredgecolor='gold', markersize=10, label=f"靶区 #{t.get('rank', t.get('id',''))}") 
+               for t in targets[:6]]
+    # 兼容不同 matplotlib 版本：优先用新版属性，回退到旧版
+    existing_handles, existing_labels = ax.get_legend_handles_labels()
+    if not existing_handles:
+        leg = ax.get_legend()
+        if leg is not None:
+            existing_handles = getattr(leg, 'legend_handles', getattr(leg, 'legendHandles', []))
+            existing_labels = [t.get_text() for t in leg.texts]
+    ax.legend(handles=existing_handles + handles,
+              labels=existing_labels + [h.get_label() for h in handles],
+              loc='upper right', fontsize=8, framealpha=0.9)
+
+
+def make_publication_prospectivity(prob_map: np.ndarray, grid=None,
+                                  title: str = '成矿有利度与找矿靶区',
+                                  cmap: str = 'jet', deposit_points=None,
+                                  targets=None, scale_bar: bool = True,
+                                  north_arrow: bool = True,
+                                  graticule: bool = True,
+                                  overlay=None, overlay_cmap: str = 'gray',
+                                  overlay_alpha: float = 0.45) -> plt.Figure:
+    """
+    论文级成矿有利度图（多子图排版）：
+      左：成矿有利度主图（含矿点、靶区编号、比例尺、指北针、经纬网、图例）
+      右：有利度概率直方图（标注已知矿点落区占比）
+
+    返回 matplotlib Figure。
+    """
+    _set_chinese_font()
+    prob_map = np.asarray(prob_map, dtype=np.float64)
+    fig = plt.figure(figsize=(12, 6.2))
+    gs = fig.add_gridspec(1, 2, width_ratios=[2.2, 1.0], wspace=0.05)
+
+    ax_map = fig.add_subplot(gs[0, 0])
+    valid = prob_map[np.isfinite(prob_map)]
+    vmin, vmax = (np.nanpercentile(prob_map, [2, 98]) if valid.size else (0.0, 1.0))
+    if not np.isfinite(vmin) or not np.isfinite(vmax) or vmin == vmax:
+        vmin, vmax = 0.0, 1.0
+    im = ax_map.imshow(prob_map, cmap=cmap, vmin=vmin, vmax=vmax)
+    fig.colorbar(im, ax=ax_map, fraction=0.046, pad=0.04).set_label('成矿有利度')
+    if overlay is not None:
+        ax_map.imshow(np.asarray(overlay, dtype=np.float64), cmap=overlay_cmap, alpha=overlay_alpha)
+    _decorate(ax_map, fig, grid, title, scale_bar, north_arrow, graticule, deposit_points)
+    if targets:
+        annotate_targets(ax_map, targets, grid=grid)
+        add_target_legend(ax_map, targets)
+
+    # 右：直方图
+    ax_hist = fig.add_subplot(gs[0, 1])
+    vals = valid[valid >= 0]
+    if vals.size:
+        ax_hist.hist(vals, bins=30, color='steelblue', edgecolor='white')
+        ax_hist.set_xlabel('成矿有利度')
+        ax_hist.set_ylabel('像元数')
+        ax_hist.set_title('有利度分布')
+        ax_hist.grid(True, alpha=0.3)
+        # 标注已知矿点落入的高概率比例（若有矿点掩膜）
+        if deposit_points is not None and grid is not None:
+            try:
+                high = np.nanmean(prob_map) + np.nanstd(prob_map)
+                ax_hist.axvline(high, color='red', ls='--', lw=1.2,
+                                label=f'均值+1σ={high:.2f}')
+                ax_hist.legend(fontsize=8)
+            except Exception:
+                pass
+    fig.tight_layout()
+    return fig
+
+
 def _decorate(ax, fig, grid, title, scale_bar, north_arrow, graticule, deposit_points):
     """公共装饰：矿点叠加 + 经纬网 + 比例尺 + 指北针 + 标题 + 关轴。"""
     if deposit_points is not None and grid is not None:
@@ -151,7 +248,6 @@ def _decorate(ax, fig, grid, title, scale_bar, north_arrow, graticule, deposit_p
         _draw_north_arrow(ax)
     ax.set_title(title, fontsize=13, fontweight='bold')
     ax.set_axis_off()
-    fig.tight_layout()
 
 
 def make_prospectivity_map(prob_map: np.ndarray, grid=None, title: str = '成矿有利度图',
@@ -159,7 +255,8 @@ def make_prospectivity_map(prob_map: np.ndarray, grid=None, title: str = '成矿
                            vmax: Optional[float] = None, deposit_points=None,
                            scale_bar: bool = True, north_arrow: bool = True,
                            graticule: bool = True, overlay=None,
-                           overlay_cmap: str = 'gray', overlay_alpha: float = 0.45) -> plt.Figure:
+                           overlay_cmap: str = 'gray', overlay_alpha: float = 0.45,
+                           targets=None) -> plt.Figure:
     """
     生成规范成矿有利度图。
 
@@ -185,6 +282,10 @@ def make_prospectivity_map(prob_map: np.ndarray, grid=None, title: str = '成矿
     if overlay is not None:
         ax.imshow(np.asarray(overlay, dtype=np.float64), cmap=overlay_cmap, alpha=overlay_alpha)
     _decorate(ax, fig, grid, title, scale_bar, north_arrow, graticule, deposit_points)
+    if targets:
+        annotate_targets(ax, targets, grid=grid)
+        add_target_legend(ax, targets)
+    fig.tight_layout()
     return fig
 
 

@@ -9,7 +9,7 @@
 """
 
 import logging
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from sklearn.metrics import roc_auc_score
@@ -27,6 +27,21 @@ from ...core.ml.ensemble import (
 )
 from ...core.ml.trinity import (
     trinity_roles_default, weighted_trinity_map, plot_trinity,
+)
+from ...core.ml.volume import (
+    make_volume_grid, build_volume_stack, volume_predict_map,
+    volume_max_projection, plot_volume_slices, plot_depth_profile,
+)
+from ...core.geophysics.potential import (
+    vertical_derivative, upward_continue, downward_continue,
+    reduce_to_pole, tilt_derivative, plot_potential,
+)
+from ...core.gis.overlay import (
+    overlay as gis_overlay, clip as gis_clip,
+    exclusivity_table, lithology_mineral_relation, plot_overlay,
+)
+from ...core.persistence.project import (
+    default_project_config, save_project, load_project, update_config,
 )
 from ...core.ml.targeting import (
     extract_targets, rank_targets, plot_targets,
@@ -707,6 +722,21 @@ class MLController:
             meta['targets_rows'] = tgs
             meta['targets_png'] = fig_to_base64_png(getattr(mw, 'last_targets_fig', None))
 
+        # 论文级成图：有利度主图 + 靶区编号 + 概率直方图（需同时具备有利度与靶区）
+        lp = getattr(mw, 'last_prospectivity', None)
+        if lp is not None and tgs:
+            from ...core.mapping.cartography import make_publication_prospectivity
+            prob, name, method = lp
+            grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+            dp = getattr(mw, 'deposit_points', None)
+            try:
+                pub_fig = make_publication_prospectivity(
+                    prob, grid=grid, title=f'{name}（{method}）',
+                    deposit_points=dp, targets=tgs)
+                meta['publication_png'] = fig_to_base64_png(pub_fig)
+            except Exception as e:
+                logger.warning(f'论文级成图生成失败: {e}')
+
         ns = getattr(mw, 'negative_sample_info', None)
         if ns is not None:
             meta['neg_sample_info'] = ns
@@ -718,6 +748,20 @@ class MLController:
             meta['indep_info'] = iv
             meta['indep_png'] = fig_to_base64_png(
                 getattr(mw, 'last_independent_validation_fig', None))
+
+        vol = getattr(mw, 'last_volume', None)
+        if vol is not None:
+            meta['volume_png'] = fig_to_base64_png(
+                vol.get('figure', None) or getattr(mw, 'last_volume_fig', None))
+            mp = vol.get('max_proj')
+            dvals = vol.get('depth_values', [])
+            meta['volume_info'] = {
+                'n_layers': len(dvals),
+                'depth_top': dvals[0] if len(dvals) else None,
+                'depth_bottom': dvals[-1] if len(dvals) else None,
+                'max_min': float(np.nanmin(mp)) if mp is not None else None,
+                'max_max': float(np.nanmax(mp)) if mp is not None else None,
+            }
 
         meta['study_area'] = getattr(mw, 'study_area', None) or '研究区'
         meta['notes'] = (getattr(mw, 'report_notes', None)
@@ -1022,6 +1066,254 @@ class MLController:
             f"不确定性范围: [{np.nanmin(res['uncertainty']):.3f}, "
             f"{np.nanmax(res['uncertainty']):.3f}]")
         logger.info(f"不确定性量化完成: {res['method']}")
+
+    # ---- 阶段2 创新：三维深部预测（体素） ----
+    def run_volume_prediction(self, depth_top: float = -2000, depth_bottom: float = -6000,
+                              n_layers: int = 8, resolution: Optional[float] = None):
+        """沿深度方向用已训练模型（须含「深度」末特征）预测三维有利度体。"""
+        mw = self.main_window
+        if getattr(mw, 'ml_result', None) is None:
+            QMessageBox.information(mw, '提示', '请先训练模型（ml_result 为空）')
+            return
+        if mw.rs_data is not None:
+            H, W = mw.rs_data.shape
+        else:
+            grid = getattr(mw, 'evidence_grid', None)
+            if grid is None:
+                QMessageBox.information(mw, '提示', '请先加载遥感数据或证据层网格')
+                return
+            H, W = grid.shape
+
+        selected = [item.text() for item in mw.combo_raster_features.selectedItems()]
+        try:
+            if selected:
+                stack2d = self._stack_features(selected)
+            else:
+                layers = getattr(mw, 'evidence_layers', None) or {}
+                if not layers:
+                    QMessageBox.information(mw, '提示', '请先选择栅格特征或生成证据层')
+                    return
+                stack2d = np.stack(
+                    [np.asarray(a, dtype=np.float32) for a in layers.values()], axis=-1)
+            if stack2d.ndim != 3:
+                raise ValueError("特征栈维度非法")
+            n = stack2d.shape[-1]
+        except Exception as e:
+            logger.exception("准备体素特征失败")
+            QMessageBox.critical(mw, "准备特征失败", str(e))
+            return
+
+        if resolution is None:
+            grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+            resolution = getattr(grid, 'resolution', 500.0) if grid is not None else 500.0
+        bounds = (0.0, 0.0, W * resolution, H * resolution)
+        vg = make_volume_grid(bounds, resolution, depth_top, depth_bottom, n_layers)
+        depth_values = vg.depth_values
+
+        feature_dict = {f'feat_{i}': stack2d[:, :, i] for i in range(n)}
+        vol_stack = build_volume_stack(feature_dict, depth_values, (H, W))
+
+        model, scaler = _get_model_and_scaler(mw.ml_result)
+        if model is None:
+            QMessageBox.critical(mw, "错误", "无法从训练结果中提取模型")
+            return
+        nf = getattr(model, 'n_features_in_', None)
+        if nf is not None and nf != n + 1:
+            QMessageBox.warning(mw, "特征数不匹配",
+                f"体素预测需要模型包含「深度」末特征（期望 {n + 1} 个特征），\n"
+                f"但当前模型训练于 {nf} 个特征。\n"
+                "请用含「深度」列为末列的特征重新训练模型后再做深部预测。")
+            return
+
+        try:
+            vol = volume_predict_map(model, vol_stack, depth_values,
+                                     scaler=scaler, depth_feature=True)
+        except Exception as e:
+            logger.exception("体素预测失败")
+            QMessageBox.critical(mw, "体素预测失败", str(e))
+            return
+
+        maxp, argmax = volume_max_projection(vol)
+        mw.last_volume = {
+            'volume': vol, 'depth_values': depth_values,
+            'max_proj': maxp, 'argmax': argmax,
+        }
+        self.main_window._add_layer('深部最大有利度投影图', 'index', maxp)
+        self.main_window.canvas.display_index(maxp, title='深部最大有利度投影图')
+        fig = plot_volume_slices(vol, depth_values, max_proj=maxp,
+                                 title='三维深部有利度预测')
+        mw.last_volume_fig = fig
+        self._show_figure_dialog(fig, title='三维深部有利度预测')
+        mw.ml_text.setText(
+            f"三维深部预测完成\n深度层 {n_layers} 层（{depth_top} ~ {depth_bottom} m）\n"
+            f"最大投影有利度范围 [{np.nanmin(maxp):.3f}, {np.nanmax(maxp):.3f}]")
+        logger.info("三维深部预测完成")
+
+    # ---- 阶段2 创新：重磁位场变换（深部证据层） ----
+    def run_potential_field(self, op: str, field: np.ndarray,
+                            height: float = 500.0, alpha: float = 0.02,
+                            inc: float = 45.0, dec: float = 0.0):
+        """对二维位场应用变换（VDR/向上/向下延拓/化极/倾角导数），结果作为深部证据层。"""
+        mw = self.main_window
+        arr = np.asarray(field, dtype=np.float64)
+        if arr.ndim != 2:
+            QMessageBox.information(mw, '提示', '位场图层必须为二维数组')
+            return
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+        try:
+            if op == 'vdr':
+                out = vertical_derivative(arr, grid=grid, order=1)
+                title = '垂向导数(VDR)'
+            elif op == 'upward':
+                out = upward_continue(arr, grid=grid, height=abs(height))
+                title = f'向上延拓({height:.0f}m)'
+            elif op == 'downward':
+                out = downward_continue(arr, grid=grid, height=abs(height), alpha=alpha)
+                title = f'向下延拓({height:.0f}m)'
+            elif op == 'rtp':
+                out = reduce_to_pole(arr, grid=grid, inc=inc, dec=dec)
+                title = '磁法化极(RTP)'
+            elif op == 'tdr':
+                out = tilt_derivative(arr, grid=grid)
+                title = '倾角导数(TDR)'
+            else:
+                QMessageBox.information(mw, '提示', f'未知位场变换: {op}')
+                return
+        except Exception as e:
+            logger.exception("位场变换失败")
+            QMessageBox.critical(mw, "位场变换失败", str(e))
+            return
+
+        layer_name = f'位场_{title}'
+        self.main_window._add_layer(layer_name, 'index', out)
+        self.main_window.canvas.display_index(out, title=layer_name)
+        fig = plot_potential(out, title=title)
+        mw.last_potential_field = {'op': op, 'result': out, 'title': title}
+        mw.last_potential_fig = fig
+        self._show_figure_dialog(fig, title=title)
+        mw.ml_text.setText(f"位场变换完成：{title}\n输出图层：{layer_name}")
+        logger.info(f"位场变换完成: {op}")
+
+    # ---- 阶段2 锦上添花：GIS 叠置分析 ----
+    def run_gis_overlay(self, op: str, gdf_a, gdf_b,
+                        unit_col: str = 'unit', value_col: Optional[str] = None):
+        """矢量叠置 / 专属性分析：intersection/union/clip/exclusivity。"""
+        mw = self.main_window
+        try:
+            if op == 'exclusivity':
+                result = exclusivity_table(gdf_a, gdf_b, unit_col=unit_col,
+                                           value_col=value_col)
+                title = '地质体专属性分析'
+            elif op == 'intersection':
+                result = gis_overlay(gdf_a, gdf_b, how='intersection')
+                title = '交集叠置'
+            elif op == 'union':
+                result = gis_overlay(gdf_a, gdf_b, how='union')
+                title = '并集叠置'
+            elif op == 'clip':
+                result = gis_clip(gdf_a, gdf_b)
+                title = '裁剪'
+            else:
+                QMessageBox.information(mw, '提示', f'未知 GIS 操作: {op}')
+                return
+        except Exception as e:
+            logger.exception("GIS 叠置失败")
+            QMessageBox.critical(mw, "GIS 叠置失败", str(e))
+            return
+
+        mw.last_gis_overlay = {'op': op, 'result': result, 'title': title}
+        if hasattr(result, 'geometry'):  # GeoDataFrame 结果
+            fig = plot_overlay(result, title=title)
+            mw.last_gis_fig = fig
+            self._show_figure_dialog(fig, title=title)
+            mw.ml_text.setText(f"GIS 叠置完成：{title}\n要素数 {len(result)}")
+        else:  # 专属性表（dict）
+            mw.last_gis_fig = None
+            lines = [f"GIS 分析完成：{title}", f"单元数列：{len(result)}"]
+            for u, rec in result.items():
+                lines.append(f"  {u}: 矿点 {rec.get('count')} 个, "
+                             f"占比 {rec.get('proportion', 0):.3f}")
+            mw.ml_text.setText('\n'.join(lines))
+        logger.info(f"GIS 叠置完成: {op}")
+
+    # ---- 工作流复现 / 项目配置持久化（锦上添花） ----
+    def collect_project_config(self) -> Dict:
+        """从当前会话状态收集可复现的项目配置。"""
+        mw = self.main_window
+        cfg = default_project_config()
+        cfg['study_area'] = getattr(mw, 'study_area', None) or '未命名研究区'
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+        if grid is not None:
+            cfg['crs'] = getattr(grid, 'crs', cfg['crs'])
+            cfg['resolution'] = getattr(grid, 'resolution', cfg['resolution'])
+        # 证据层角色（三位一体）
+        roles = getattr(mw, 'trinity_roles', None) or {}
+        catw = getattr(mw, 'trinity_category_weights', None) or {}
+        layers = getattr(mw, 'evidence_layers', None) or {}
+        cfg['evidence_layers'] = {
+            name: {'role': roles.get(name, 'marker'),
+                   'weight': 1.0} for name in layers.keys()}
+        cfg['trinity_category_weights'] = dict(catw)
+        # 模型信息
+        mlr = getattr(mw, 'ml_result', None)
+        if mlr is not None:
+            cfg['model'] = {
+                'model_key': mlr.get('model_key'),
+                'model_params': mlr.get('model_params', {}),
+            }
+        # 采样 / 靶区 / 验证结论
+        ns = getattr(mw, 'negative_sample_info', None)
+        if ns is not None:
+            cfg['sampling'] = {
+                'strategy': ns.get('strategy', 'background'),
+                'n_neg': ns.get('n_neg'),
+                'exclude_radius': 3.0,
+            }
+        tgs = getattr(mw, 'last_targets', None)
+        if tgs:
+            cfg['targeting']['threshold'] = 0.70
+        iv = getattr(mw, 'last_independent_validation', None)
+        if iv is not None:
+            cfg['validation'] = {
+                'overall_auc': iv.get('overall_auc'),
+                'leakage_ratio': iv.get('spatial_block', {}).get('mean'),
+            }
+        cfg['notes'] = getattr(mw, 'report_notes', None) or ''
+        return cfg
+
+    def save_project_config(self, path: str) -> str:
+        """收集配置并写入 JSON。"""
+        cfg = self.collect_project_config()
+        return save_project(path, cfg)
+
+    def apply_project_config(self, config: Dict):
+        """把加载的项目配置恢复到会话状态（用于换研究区重跑）。"""
+        mw = self.main_window
+        if not isinstance(config, dict):
+            raise ValueError("项目配置必须是 dict")
+        mw.study_area = config.get('study_area', '未命名研究区')
+        roles = {name: spec.get('role', 'marker')
+                 for name, spec in config.get('evidence_layers', {}).items()}
+        mw.trinity_roles = roles
+        mw.trinity_category_weights = config.get('trinity_category_weights', {})
+        mw.report_notes = config.get('notes', '')
+        tgt = config.get('targeting', {})
+        mw._project_targeting = {
+            'threshold': tgt.get('threshold', 0.70),
+            'min_area_px': tgt.get('min_area_px', 10),
+            'method': tgt.get('method', 'mean_prob'),
+        }
+        return config
+
+    def load_project_config(self, path: str) -> Dict:
+        """读取项目配置并恢复到会话状态，返回配置。"""
+        cfg = load_project(path)
+        self.apply_project_config(cfg)
+        mw = self.main_window
+        mw.ml_text.setText(f"已加载项目配置：{cfg.get('study_area', '')}\n"
+                           f"证据层 {len(cfg.get('evidence_layers', {}))} 个")
+        logger.info(f"项目配置已加载: {path}")
+        return cfg
 
     # ---- 阶段2深化：多模型集成 / 后验校准 / 敏感性分析 ----
     def run_ensemble(self, model_keys: Optional[List[str]] = None):
