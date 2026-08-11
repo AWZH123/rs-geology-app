@@ -472,6 +472,41 @@ class Workflow:
             for name, arr in stack.items():
                 self._maybe_export(ctx, {'export': params.get(f'export_{name}')}, name, arr)
 
+        elif op == 'trinity_composite':
+            from .ml.trinity import weighted_trinity_map, trinity_roles_default
+            evidence = {}
+            if params.get('evidence_layers'):
+                evidence.update({k: np.asarray(v, dtype=np.float32)
+                                 for k, v in params['evidence_layers'].items()})
+            if ctx.variables.get('evidence_layers'):
+                evidence.update({k: np.asarray(v, dtype=np.float32)
+                                 for k, v in ctx.variables['evidence_layers'].items()})
+            # 自动从中间结果收集 2D 数组作为证据层
+            prefixes = ('index_', 'alteration_', 'crosta_', 'wofe_', 'fuzzy_',
+                        'ahp_', 'texture_', 'pca_', 'sam_')
+            for k, v in ctx.variables.items():
+                if k in evidence or not isinstance(v, np.ndarray) or v.ndim != 2:
+                    continue
+                if k.startswith(prefixes):
+                    evidence[k] = v
+            if not evidence:
+                raise WorkflowError(
+                    "trinity_composite 未找到任何证据层（请先生成 index/alteration/crosta 等）")
+            roles = params.get('roles') or trinity_roles_default(list(evidence.keys()))
+            result = weighted_trinity_map(
+                evidence, roles,
+                layer_weights=params.get('layer_weights'),
+                category_weights=params.get('category_weights'))
+            ctx.set('trinity_map', result['trinity_map'])
+            ctx.set('trinity_category_maps', result['category_maps'])
+            ctx.set('trinity_categorized', result['categorized'])
+            ctx.set('trinity_info', result['info'])
+            if params.get('export'):
+                self._maybe_export(ctx, params, 'trinity_map', result['trinity_map'])
+            info = result['info']
+            logger.info(f"三位一体综合完成: 地质体{info['n_body']} "
+                        f"结构面{info['n_plane']} 标志{info['n_marker']}")
+
         elif op == 'custom':
             # 自定义 Python 表达式，高级用户可用
             from ..core.rs_algorithms.band_math import safe_eval_expr
@@ -527,6 +562,7 @@ def list_available_ops() -> List[str]:
         'cloud_mask', 'unify_resolution', 'coregister',
         'continuum_removal', 'sff', 'glcm_texture', 'change_detection',
         'wofe', 'fuzzy', 'ahp', 'spatial_features',
+        'trinity_composite',
         'custom',
     ]
 

@@ -664,6 +664,7 @@ class RemoteSensingData:
             except ValueError:
                 wavelengths = []
 
+            descriptions = list(src.descriptions) if src.descriptions else None
             for i, idx in enumerate(band_order):
                 if idx > total:
                     continue
@@ -672,6 +673,8 @@ class RemoteSensingData:
                     name = band_names[i]
                 elif preset_bands:
                     name = list(preset_bands.keys())[i] if i < len(preset_bands) else f'B{idx}'
+                elif descriptions and descriptions[idx - 1]:
+                    name = str(descriptions[idx - 1])
                 else:
                     name = f'B{idx}'
                 wl = wavelengths[idx - 1] if len(wavelengths) >= idx else None

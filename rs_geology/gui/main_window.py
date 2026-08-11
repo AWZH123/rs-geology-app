@@ -530,6 +530,17 @@ class MainWindow(QMainWindow):
         self.btn_project.clicked.connect(self._open_project)
         layout.addWidget(proj_box)
 
+        # 课题任务向导 / 演示（一键流程）
+        wizard_box = QGroupBox("课题任务向导 / 演示（一键流程）")
+        wizard_layout = QHBoxLayout(wizard_box)
+        self.btn_wizard = QPushButton("打开任务向导")
+        wizard_layout.addWidget(self.btn_wizard)
+        self.btn_wizard.clicked.connect(self._open_wizard)
+        self.btn_demo = QPushButton("一键演示（合成数据）")
+        wizard_layout.addWidget(self.btn_demo)
+        self.btn_demo.clicked.connect(self._open_demo)
+        layout.addWidget(wizard_box)
+
         # 结果文本
         self.ml_text = QTextEdit()
         self.ml_text.setReadOnly(True)
@@ -546,12 +557,14 @@ class MainWindow(QMainWindow):
         self.act_export_png = QAction("导出当前图层为 PNG", self)
         self.act_export_lineaments = QAction("导出线性构造为 Shapefile", self)
         self.act_export_report = QAction("生成综合蚀变报告", self)
+        self.act_export_package = QAction("导出预测产物包（tif/shp/xlsx）", self)
         self.act_settings = QAction("设置", self)
         self.act_exit = QAction("退出", self)
         file_menu.addAction(self.act_export_geotiff)
         file_menu.addAction(self.act_export_png)
         file_menu.addAction(self.act_export_lineaments)
         file_menu.addAction(self.act_export_report)
+        file_menu.addAction(self.act_export_package)
         self.act_generate_sample = QAction("生成示例数据包", self)
         file_menu.addAction(self.act_generate_sample)
         file_menu.addSeparator()
@@ -623,8 +636,10 @@ class MainWindow(QMainWindow):
 
         help_menu = menubar.addMenu("帮助")
         self.act_usage = QAction("使用说明", self)
+        self.act_quickref = QAction("课题任务速查", self)
         self.act_about = QAction("关于", self)
         help_menu.addAction(self.act_usage)
+        help_menu.addAction(self.act_quickref)
         help_menu.addAction(self.act_about)
 
     def _connect_signals(self):
@@ -690,12 +705,14 @@ class MainWindow(QMainWindow):
         self.act_exit.triggered.connect(self.close)
         self.act_about.triggered.connect(self._show_about)
         self.act_usage.triggered.connect(self._open_usage_doc)
+        self.act_quickref.triggered.connect(self._open_quickref_doc)
         self.act_save_project.triggered.connect(self._save_project)
         self.act_load_project.triggered.connect(self._load_project)
         self.act_export_geotiff.triggered.connect(self._export_current_layer_geotiff)
         self.act_export_png.triggered.connect(self._export_current_layer_png)
         self.act_export_lineaments.triggered.connect(self._export_lineaments)
         self.act_export_report.triggered.connect(self._export_alteration_report)
+        self.act_export_package.triggered.connect(self._export_prediction_package)
         self.act_generate_sample.triggered.connect(self._generate_sample_data)
         self.act_toggle_histogram.triggered.connect(self._toggle_histogram)
         self.act_stretch.triggered.connect(self._stretch_contrast)
@@ -943,6 +960,22 @@ class MainWindow(QMainWindow):
         from .widgets.gis_dialog import GisOverlayDialog
         dlg = GisOverlayDialog(self, parent=self)
         dlg.exec_()
+
+    def _open_wizard(self):
+        from .widgets.wizard_dialog import WizardDialog
+        dlg = WizardDialog(self, parent=self)
+        dlg.exec_()
+
+    def _open_demo(self):
+        from PyQt5.QtWidgets import QFileDialog, QMessageBox
+        out = QFileDialog.getExistingDirectory(self, '选择演示输出目录') or 'outputs/demo'
+        from rs_geology.core.demo import run_demo
+        try:
+            result = run_demo(out, size=128)
+            QMessageBox.information(self, '演示完成',
+                                    f"一键演示已完成。\n产物目录：{out}\n报告：{result['report']}")
+        except Exception as e:
+            QMessageBox.critical(self, '演示失败', str(e))
 
     def _open_project(self):
         from .widgets.project_dialog import ProjectDialog
@@ -1463,6 +1496,42 @@ class MainWindow(QMainWindow):
             logger.exception("生成报告失败")
             QMessageBox.critical(self, "生成失败", str(e))
 
+    def _export_prediction_package(self):
+        """导出综合预测规范产物包：有利度图/三位一体图 GeoTIFF + 靶区 Shapefile + 统计 Excel。"""
+        prospectivity = getattr(self, 'last_prospectivity', None)
+        trinity = getattr(self, 'last_trinity', None)
+        trinity_map = trinity.get('trinity_map') if isinstance(trinity, dict) else None
+        targets = getattr(self, 'last_targets', None)
+        validation = getattr(self, 'last_validation', None)
+        grid = getattr(self, 'deposit_grid', None) or getattr(self, 'evidence_grid', None)
+
+        if prospectivity is None and trinity_map is None and not targets:
+            QMessageBox.information(self, "提示",
+                                    "尚未生成预测产物（有利度图 / 三位一体图 / 找矿靶区）。\n"
+                                    "请先运行预测、三位一体组织或靶区圈定。")
+            return
+
+        out_dir = QFileDialog.getExistingDirectory(
+            self, "选择产物导出目录", APP_CONFIG['default_export_dir'])
+        if not out_dir:
+            return
+        try:
+            from ..core.io.export import export_prediction_package
+            paths = export_prediction_package(
+                prospectivity=prospectivity, trinity_map=trinity_map, grid=grid,
+                targets=targets, validation=validation, out_dir=out_dir)
+            if not paths:
+                QMessageBox.information(self, "提示", "没有可导出的产物（缺少地理参考网格）。")
+                return
+            lines = "\n".join(f"• {k}: {v}" for k, v in paths.items())
+            logger.info("导出预测产物包:\n" + lines)
+            self.statusBar().showMessage(f"已导出 {len(paths)} 个产物到: {out_dir}")
+            QMessageBox.information(self, "导出完成",
+                                    f"已导出 {len(paths)} 个规范产物到:\n{out_dir}\n\n{lines}")
+        except Exception as e:
+            logger.exception("导出预测产物包失败")
+            QMessageBox.critical(self, "导出失败", str(e))
+
     def _toggle_histogram(self, checked):
         self.histogram_dock.setVisible(checked)
 
@@ -1632,6 +1701,16 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(doc_path)))
         else:
             QMessageBox.information(self, "提示", f"未找到使用说明文件:\n{doc_path}")
+
+    def _open_quickref_doc(self):
+        from PyQt5.QtGui import QDesktopServices
+        from PyQt5.QtCore import QUrl
+
+        doc_path = Path(__file__).resolve().parents[2] / 'docs' / '课题任务速查.md'
+        if doc_path.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(doc_path)))
+        else:
+            QMessageBox.information(self, "提示", f"未找到课题任务速查文件:\n{doc_path}")
 
     def _show_about(self):
         QMessageBox.about(self, "关于", "遥感地质学专业软件 v2.0\n面向矿床学遥感应用与地球化学分析")

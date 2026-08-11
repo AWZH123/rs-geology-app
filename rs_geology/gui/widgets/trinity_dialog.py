@@ -32,7 +32,11 @@ class TrinityDialog(QDialog):
     # ---------------------------------------------------------------- UI
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel('为证据层分配三位一体角色与权重：'))
+        layout.addWidget(QLabel('为证据层分配三位一体角色与权重'))
+        layout.addWidget(QLabel(
+            '依据叶天竺「三位一体」勘查区找矿预测框架（GIS 综合信息预测）：'
+            '成矿地质体 / 成矿结构面 / 成矿作用特征标志'))
+        layout.addWidget(QLabel('证据层：'))
 
         self.grid = QGridLayout()
         self.grid.addWidget(QLabel('证据层'), 0, 0)

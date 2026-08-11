@@ -100,3 +100,53 @@ def write_points_shapefile(df, output_path: Union[str, Path],
     output_path.parent.mkdir(parents=True, exist_ok=True)
     gdf.to_file(output_path)
     return str(output_path)
+
+
+def read_vector(path: Union[str, Path], crs=None):
+    """读取矢量文件（shp/geojson/gpkg/kml），返回 GeoDataFrame。容错多驱动。"""
+    from .errors import DataLoadError
+    try:
+        import geopandas as gpd
+    except ImportError:
+        raise ImportError("需要 geopandas: pip install geopandas")
+
+    path = Path(path)
+    if not path.exists():
+        raise DataLoadError(f"矢量文件不存在: {path}")
+    try:
+        gdf = gpd.read_file(path)
+    except Exception as e:  # noqa
+        raise DataLoadError(f"无法读取矢量 {path}: {e}")
+    if gdf.empty:
+        raise DataLoadError(f"矢量文件为空: {path}")
+    if crs is not None and gdf.crs is None:
+        gdf = gdf.set_crs(crs)
+    return gdf
+
+
+def vector_to_mask_grid(gdf, shape: Tuple[int, int], transform, value: int = 1):
+    """将矢量（点/线/面）栅格化为二值掩膜，形状 (H, W)。"""
+    import numpy as np
+    import rasterio.features
+    h, w = shape
+    if gdf is None or len(gdf) == 0:
+        return np.zeros((h, w), dtype=np.uint8)
+    geoms = [(geom, value) for geom in gdf.geometry if geom is not None and not geom.is_empty]
+    if not geoms:
+        return np.zeros((h, w), dtype=np.uint8)
+    mask = rasterio.features.rasterize(
+        geoms, out_shape=(h, w), transform=transform, fill=0, dtype=np.uint8)
+    return mask
+
+
+def points_to_dataframe(gdf, x_col: str = 'x', y_col: str = 'y'):
+    """从点 GeoDataFrame 提取 x/y 与属性为普通 DataFrame。"""
+    import numpy as np
+    df = gdf.drop(columns=['geometry']) if 'geometry' in gdf.columns else gdf.copy()
+    if gdf.geometry is not None and len(gdf):
+        try:
+            df[x_col] = np.asarray(gdf.geometry.x)
+            df[y_col] = np.asarray(gdf.geometry.y)
+        except Exception:  # noqa
+            pass
+    return df

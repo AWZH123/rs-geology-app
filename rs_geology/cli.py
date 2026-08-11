@@ -57,6 +57,15 @@ def cmd_workflow_ops(args):
     return 0
 
 
+def cmd_demo(args):
+    from rs_geology.core.demo import run_demo
+    result = run_demo(args.output, size=args.size)
+    print("演示完成，产物：")
+    for k, v in result.items():
+        print(f"  {k}: {v}")
+    return 0
+
+
 def main(argv=None):
     _setup_log()
     parser = argparse.ArgumentParser(
@@ -78,6 +87,12 @@ def main(argv=None):
 
     ops_parser = wf_sub.add_parser('ops', help='列出支持的操作')
     ops_parser.set_defaults(func=cmd_workflow_ops)
+
+    # demo 子命令
+    demo_parser = subparsers.add_parser('demo', help='一键演示全流程（合成数据）')
+    demo_parser.add_argument('--output', '-o', default='outputs/demo', help='输出目录')
+    demo_parser.add_argument('--size', type=int, default=128, help='示例影像尺寸')
+    demo_parser.set_defaults(func=cmd_demo)
 
     args = parser.parse_args(argv)
     if not getattr(args, 'func', None):

@@ -44,6 +44,62 @@ def _grid_units_per_meter(grid) -> float:
     return res
 
 
+class _ProfileGrid:
+    """把 rasterio Profile/dict 包装为 cartography 所需的统一地理参考接口。"""
+
+    def __init__(self, transform, height, width, crs):
+        self._tr = transform
+        self._h = int(height)
+        self._w = int(width)
+        self._crs = crs
+
+    def transform(self):
+        return self._tr
+
+    @property
+    def resolution(self):
+        return abs(float(self._tr.a))
+
+    @property
+    def crs(self):
+        return self._crs
+
+    @property
+    def shape(self):
+        return (self._h, self._w)
+
+    @property
+    def bounds(self):
+        tr = self._tr
+        xs = [tr.c, tr.c + self._w * tr.a]
+        ys = [tr.f, tr.f + self._h * tr.e]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _normalize_grid(grid):
+    """兼容 UnifiedGrid 与 rasterio Profile/dict 的地理参考。"""
+    if grid is None:
+        return None
+    if hasattr(grid, 'transform') and callable(grid.transform):
+        return grid  # 已是 UnifiedGrid
+    try:
+        if isinstance(grid, dict):
+            tr = grid['transform']
+            h = grid['height']
+            w = grid['width']
+            crs = grid.get('crs')
+        else:
+            tr = grid.get('transform')
+            h = grid.get('height')
+            w = grid.get('width')
+            crs = grid.get('crs')
+    except Exception:
+        return grid
+    if tr is None or h is None or w is None:
+        return grid
+    return _ProfileGrid(tr, h, w, crs)
+
+
 def _geo_to_pixel(grid, x: float, y: float) -> Tuple[float, float]:
     """地理 (x, y) -> 像素 (col, row)，与 imshow 的 (row, col) 一致。"""
     tr = grid.transform()
@@ -183,6 +239,8 @@ def make_publication_prospectivity(prob_map: np.ndarray, grid=None,
     返回 matplotlib Figure。
     """
     _set_chinese_font()
+    if grid is not None:
+        grid = _normalize_grid(grid)
     prob_map = np.asarray(prob_map, dtype=np.float64)
     fig = plt.figure(figsize=(12, 6.2))
     gs = fig.add_gridspec(1, 2, width_ratios=[2.2, 1.0], wspace=0.05)
@@ -266,6 +324,8 @@ def make_prospectivity_map(prob_map: np.ndarray, grid=None, title: str = '成矿
     overlay: 可选灰度叠加层（如断裂/侵入体分布），用于交代控矿要素。
     """
     _set_chinese_font()
+    if grid is not None:
+        grid = _normalize_grid(grid)
     prob_map = np.asarray(prob_map, dtype=np.float64)
     if vmin is None or vmax is None:
         valid = prob_map[np.isfinite(prob_map)]
