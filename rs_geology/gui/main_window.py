@@ -491,6 +491,23 @@ class MainWindow(QMainWindow):
         self.btn_sensitivity.clicked.connect(self._run_sensitivity)
         layout.addWidget(deep_box)
 
+        # 综合信息与靶区（三位一体 / 靶区 / 验证，课题-论文门槛）
+        comp_box = QGroupBox("综合信息与靶区（三位一体/靶区/验证）")
+        comp_layout = QGridLayout(comp_box)
+        self.btn_trinity = QPushButton("三位一体证据组织")
+        self.btn_target = QPushButton("靶区圈定与排序")
+        self.btn_neg_sample = QPushButton("负样本科学采样")
+        self.btn_indep_val = QPushButton("独立时空验证")
+        comp_layout.addWidget(self.btn_trinity, 0, 0)
+        comp_layout.addWidget(self.btn_target, 0, 1)
+        comp_layout.addWidget(self.btn_neg_sample, 1, 0)
+        comp_layout.addWidget(self.btn_indep_val, 1, 1)
+        self.btn_trinity.clicked.connect(self._open_trinity)
+        self.btn_target.clicked.connect(self._open_targeting)
+        self.btn_neg_sample.clicked.connect(self._run_negative_sampling)
+        self.btn_indep_val.clicked.connect(self._run_independent_validation)
+        layout.addWidget(comp_box)
+
         # 结果文本
         self.ml_text = QTextEdit()
         self.ml_text.setReadOnly(True)
@@ -873,6 +890,22 @@ class MainWindow(QMainWindow):
 
     def _run_spatial_cv(self):
         self.ml_controller.run_spatial_cv()
+
+    def _open_trinity(self):
+        from .widgets.trinity_dialog import TrinityDialog
+        dlg = TrinityDialog(self, parent=self)
+        dlg.exec_()
+
+    def _open_targeting(self):
+        from .widgets.targeting_dialog import TargetingDialog
+        dlg = TargetingDialog(self, parent=self)
+        dlg.exec_()
+
+    def _run_negative_sampling(self):
+        self.ml_controller.run_negative_sampling()
+
+    def _run_independent_validation(self):
+        self.ml_controller.run_independent_validation()
 
     def _refresh_raster_features(self):
         self.ml_controller.refresh_raster_features()

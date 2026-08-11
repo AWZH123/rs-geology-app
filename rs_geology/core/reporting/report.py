@@ -46,6 +46,22 @@ def _fi_table(fi: Optional[Dict[str, float]]) -> str:
     return f'<table class="kv"><tr><th>特征</th><th>重要性</th></tr>{trs}</table>'
 
 
+def _targets_table(rows: Optional[list]) -> str:
+    if not rows:
+        return '<p class="muted">未圈定找矿靶区。</p>'
+    trs = ''
+    for t in rows:
+        area = f"{t['area_km2']:.4f}" if t.get('area_km2') is not None else '—'
+        trs += (f"<tr><td>{t.get('rank', '—')}</td><td>{t['id']}</td>"
+                f"<td>{t['cx']:.5f}</td><td>{t['cy']:.5f}</td>"
+                f"<td>{area}</td><td>{t['mean_prob']:.4f}</td>"
+                f"<td>{t['max_prob']:.4f}</td></tr>")
+    return (f'<table class="kv">'
+            f'<tr><th>排名</th><th>编号</th><th>中心X</th><th>中心Y</th>'
+            f'<th>面积(km²)</th><th>均值概率</th><th>最大概率</th></tr>'
+            f'{trs}</table>')
+
+
 def build_prospectivity_report(meta: Dict) -> str:
     """
     组装成矿预测报告 HTML。
@@ -123,6 +139,19 @@ def build_prospectivity_report(meta: Dict) -> str:
 <h2>2. 成矿有利度图</h2>
 {_img_tag(meta.get('prospectivity_png'), '成矿有利度图')}
 """
+    if meta.get('trinity_png'):
+        trinity_rows = {
+            '证据层数': str(meta.get('trinity_n_layers', '—')),
+            '成矿地质体': str(meta.get('trinity_n_body', '—')),
+            '成矿结构面': str(meta.get('trinity_n_plane', '—')),
+            '成矿作用特征标志': str(meta.get('trinity_n_marker', '—')),
+        }
+        html += f"""
+<h3>2.1 三位一体证据组织</h3>
+{_kv_table(trinity_rows)}
+{_img_tag(meta['trinity_png'], '三位一体综合有利度图')}
+<p class="muted">证据层按叶天竺「三位一体」勘查区找矿预测框架归类为成矿地质体 / 成矿结构面 / 成矿作用特征标志，按类权重综合为三位一体有利度图。</p>
+"""
     if meta.get('alteration_png'):
         html += "<h3>综合蚀变图</h3>\n" + _img_tag(meta['alteration_png'], '综合蚀变图')
 
@@ -145,6 +174,39 @@ def build_prospectivity_report(meta: Dict) -> str:
 {_img_tag(meta['spatial_cv_png'], '空间交叉验证')}
 <p class="muted">随机划分的 AUC 高于空间划分，说明随机 CV 高估了模型泛化能力；"
 "正式评价应以空间 CV 为准。</p>
+"""
+    if meta.get('neg_sample_png'):
+        ns = meta.get('neg_sample_info', {})
+        ns_rows = {
+            '采样策略': ns.get('strategy', '—'),
+            '正样本数': str(ns.get('n_pos', '—')),
+            '负样本数': str(ns.get('n_neg', '—')),
+            '负→正最近距离均值(像元)': f"{ns.get('neg_mean_dist_to_pos', float('nan')):.2f}",
+            '负样本平均最近邻(像元)': f"{ns.get('neg_mean_nearest_neighbour', float('nan')):.2f}",
+        }
+        html += f"""
+<h3>3.2 负样本科学采样</h3>
+{_kv_table(ns_rows)}
+{_img_tag(meta['neg_sample_png'], '负样本采样')}
+<p class="muted">负样本排除已知矿点缓冲区并做空间去相关（decluster），"
+"避免标签泄漏与空间自相关导致的 AUC 高估。</p>
+"""
+    if meta.get('indep_png'):
+        iv = meta.get('indep_info', {})
+        boot = iv.get('bootstrap', {})
+        sp = iv.get('spatial_block', {})
+        iv_rows = {
+            '整体 AUC': f"{iv.get('overall_auc', float('nan')):.3f}",
+            'AUC 95% CI': f"{boot.get('ci_low', float('nan')):.3f}–{boot.get('ci_high', float('nan')):.3f}",
+            '空间分块 AUC': f"{sp.get('mean', float('nan')):.3f} ± {sp.get('std', float('nan')):.3f}",
+            '分块数': str(sp.get('n_blocks', '—')),
+        }
+        html += f"""
+<h3>3.3 独立时空验证</h3>
+{_kv_table(iv_rows)}
+{_img_tag(meta['indep_png'], '独立时空验证')}
+<p class="muted">空间分块 AUC 反映模型在「从未参与训练/验证」的空间单元上的外推能力；"
+"bootstrap 给出 AUC 的 95% 置信区间。</p>
 """
     if meta.get('shap_png') or meta.get('feature_importance'):
         html += """
@@ -172,9 +234,17 @@ def build_prospectivity_report(meta: Dict) -> str:
             if meta.get('sensitivity_dict'):
                 html += _fi_table(meta['sensitivity_dict'])
 
+    if meta.get('targets_png') or meta.get('targets_rows'):
+        html += """
+<h2>6. 找矿靶区圈定与排序</h2>
+"""
+        if meta.get('targets_rows'):
+            html += _targets_table(meta['targets_rows'])
+        html += _img_tag(meta.get('targets_png'), '找矿靶区')
+
     if notes:
         html += f"""
-<h2>6. 结论与说明</h2>
+<h2>7. 结论与说明</h2>
 <div class="note">{notes}</div>
 """
     html += "\n</body>\n</html>\n"

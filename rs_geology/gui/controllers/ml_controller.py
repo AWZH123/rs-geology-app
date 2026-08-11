@@ -12,6 +12,7 @@ import logging
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
+from sklearn.metrics import roc_auc_score
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QMessageBox, QDialog, QVBoxLayout, QPushButton, QFileDialog
 
@@ -23,6 +24,18 @@ from ...core.ml.cv import run_spatial_cv
 from ...core.ml.ensemble import (
     calibrate_classifier, permutation_sensitivity,
     plot_calibration, plot_sensitivity,
+)
+from ...core.ml.trinity import (
+    trinity_roles_default, weighted_trinity_map, plot_trinity,
+)
+from ...core.ml.targeting import (
+    extract_targets, rank_targets, plot_targets,
+)
+from ...core.ml.sampling import (
+    sample_negative_points, geo_coords_to_pixels, sampling_summary, plot_sampling,
+)
+from ...core.ml.independent_validation import (
+    bootstrap_auc, spatial_block_auc, omission_analysis, plot_independent_validation,
 )
 
 logger = logging.getLogger('rs_geology')
@@ -661,6 +674,14 @@ class MLController:
             meta['cv_folds'] = scv['cv']
             meta['leakage_ratio'] = scv['leakage_ratio']
 
+        tri = getattr(mw, 'last_trinity', None)
+        if tri is not None:
+            meta['trinity_png'] = fig_to_base64_png(tri['figure'])
+            meta['trinity_n_layers'] = tri['n_layers']
+            meta['trinity_n_body'] = tri['n_body']
+            meta['trinity_n_plane'] = tri['n_plane']
+            meta['trinity_n_marker'] = tri['n_marker']
+
         mlr = getattr(mw, 'ml_result', None)
         if mlr is not None:
             meta['feature_importance'] = mlr.get('feature_importance') or {}
@@ -681,10 +702,205 @@ class MLController:
             meta['sensitivity_png'] = fig_to_base64_png(plot_sensitivity(sens))
             meta['sensitivity_dict'] = sens['sensitivity']
 
+        tgs = getattr(mw, 'last_targets', None)
+        if tgs:
+            meta['targets_rows'] = tgs
+            meta['targets_png'] = fig_to_base64_png(getattr(mw, 'last_targets_fig', None))
+
+        ns = getattr(mw, 'negative_sample_info', None)
+        if ns is not None:
+            meta['neg_sample_info'] = ns
+            meta['neg_sample_png'] = fig_to_base64_png(
+                getattr(mw, 'last_neg_sample_fig', None))
+
+        iv = getattr(mw, 'last_independent_validation', None)
+        if iv is not None:
+            meta['indep_info'] = iv
+            meta['indep_png'] = fig_to_base64_png(
+                getattr(mw, 'last_independent_validation_fig', None))
+
         meta['study_area'] = getattr(mw, 'study_area', None) or '研究区'
         meta['notes'] = (getattr(mw, 'report_notes', None)
                          or '本报告由 rs_geology 自动生成，图件与指标基于当前会话的预测与验证结果。')
         return meta
+
+    # ---- 三位一体证据组织（课题/论文门槛） ----
+    def build_trinity_map(self):
+        """按叶天竺「三位一体」框架把证据层归类为地质体/结构面/标志并综合。"""
+        mw = self.main_window
+        layers = getattr(mw, 'evidence_layers', None) or {}
+        if not layers:
+            QMessageBox.information(mw, '提示', '尚未生成证据层，无法组织三位一体')
+            return
+        roles = getattr(mw, 'trinity_roles', None)
+        if not roles:
+            roles = trinity_roles_default(list(layers.keys()))
+            mw.trinity_roles = roles
+        catw = getattr(mw, 'trinity_category_weights', None)
+        res = weighted_trinity_map(layers, roles, category_weights=catw)
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+        deposit_points = getattr(mw, 'deposit_points', None)
+        fig = plot_trinity(res, grid=grid, deposit_points=deposit_points)
+        self.main_window._add_layer('三位一体综合有利度图', 'index', res['trinity_map'])
+        self.main_window.canvas.display_index(res['trinity_map'], title='三位一体综合有利度图')
+        mw.last_trinity = {
+            'trinity_map': res['trinity_map'],
+            'figure': fig,
+            'n_layers': res['info']['n_layers'],
+            'n_body': res['info']['n_body'],
+            'n_plane': res['info']['n_plane'],
+            'n_marker': res['info']['n_marker'],
+        }
+        mw.ml_text.setText(
+            '三位一体证据组织完成\n'
+            f"证据层 {res['info']['n_layers']} 个：地质体 {res['info']['n_body']} / "
+            f"结构面 {res['info']['n_plane']} / 标志 {res['info']['n_marker']}")
+        logger.info("三位一体综合有利度图已生成")
+
+    # ---- 找矿靶区圈定与排序（课题/论文门槛） ----
+    def run_targeting(self, threshold: float = 0.70, min_area_px: int = 10,
+                      method: str = 'mean_prob'):
+        """从有利度图提取并排序找矿靶区，输出靶区表与分布图。"""
+        mw = self.main_window
+        lp = getattr(mw, 'last_prospectivity', None)
+        if lp is None:
+            QMessageBox.information(mw, '提示',
+                '尚未生成有利度图（请先训练预测图或知识驱动集成）')
+            return None
+        prob = np.asarray(lp[0], dtype=np.float64)
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+
+        from scipy.ndimage import label as _label, generate_binary_structure
+        valid = ~np.isnan(prob)
+        mask = (prob >= threshold) & valid
+        structure = generate_binary_structure(2, 2)
+        labels, _ = _label(mask, structure=structure)
+
+        targets = extract_targets(prob, grid=grid, threshold=threshold,
+                                  min_area_px=min_area_px, connectivity=2)
+        targets = rank_targets(targets, method=method)
+
+        dist = np.zeros_like(prob, dtype=np.float32)
+        for t in targets:
+            dist[labels == t['id']] = t.get('rank', t['id'])
+        self.main_window._add_layer('找矿靶区分布图', 'index', dist)
+        self.main_window.canvas.display_index(dist, title='找矿靶区分布图')
+
+        deposit_points = getattr(mw, 'deposit_points', None)
+        fig = plot_targets(prob, targets, grid=grid, deposit_points=deposit_points,
+                          threshold=threshold)
+        mw.last_targets = targets
+        mw.last_targets_fig = fig
+
+        if targets:
+            top = targets[0]
+            text = (f"找矿靶区圈定完成（阈值={threshold}）\n"
+                    f"提取靶区 {len(targets)} 个（最小面积 {min_area_px} 像元）\n"
+                    f"排序方式：{method}\n"
+                    f"最优靶区：排名 {top['rank']}，中心({top['cx']:.4f}, {top['cy']:.4f})，"
+                    f"均值概率 {top['mean_prob']:.3f}")
+        else:
+            text = (f"未提取到满足阈值={threshold}、最小面积={min_area_px} 的靶区，"
+                    f"请降低阈值或最小面积。")
+        mw.ml_text.setText(text)
+        logger.info(f"靶区圈定完成: {len(targets)} 个")
+        return targets
+
+    # ---- 负样本科学采样（课题/论文门槛） ----
+    def run_negative_sampling(self, strategy: str = 'background',
+                               n_neg: Optional[int] = None,
+                               exclude_radius: float = 3.0,
+                               decluster_k: Optional[int] = None):
+        """为矿产预测生成科学的负样本（避免标签泄漏与空间自相关）。"""
+        mw = self.main_window
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+        pos_px = None
+        dp = getattr(mw, 'deposit_points', None)
+        if dp is not None and grid is not None:
+            pos_px = geo_coords_to_pixels(np.asarray(dp, dtype=float), grid)
+        elif getattr(mw, 'geochem_df', None) is not None:
+            df = mw.geochem_df
+            label = getattr(mw, 'neg_sample_label', None)
+            coords = getattr(mw, 'neg_sample_coords', None)
+            if label in df.columns and coords and all(c in df.columns for c in coords):
+                pos = df[df[label] == 1][list(coords)].values
+                if len(pos) and grid is not None:
+                    pos_px = geo_coords_to_pixels(pos, grid)
+                elif len(pos):
+                    pos_px = pos
+        if pos_px is None or len(np.atleast_2d(pos_px)) == 0:
+            QMessageBox.information(mw, '提示',
+                '请先加载已知矿点（或带标签的地球化学数据）与统一网格，再采样负样本')
+            return
+        pos_px = np.atleast_2d(np.asarray(pos_px, dtype=float))
+        if n_neg is None:
+            n_neg = max(20, 3 * len(pos_px))
+        low_ev = None
+        if strategy == 'geological_disadvantage':
+            tri = getattr(mw, 'last_trinity', None)
+            if tri is not None and tri.get('trinity_map') is not None:
+                low_ev = 1.0 - np.asarray(tri['trinity_map'], dtype=float)
+        neg = sample_negative_points(pos_px, grid.shape, n_neg, strategy=strategy,
+                                     exclude_radius=exclude_radius,
+                                     decluster_k=decluster_k, low_evidence_map=low_ev)
+        mw.negative_points = neg
+        info = sampling_summary(pos_px, neg, grid.shape)
+        info['strategy'] = strategy
+        mw.negative_sample_info = info
+        fig = plot_sampling(pos_px, neg, grid.shape, low_evidence_map=low_ev,
+                            title=f'负样本采样（{strategy}）')
+        mw.last_neg_sample_fig = fig
+        self._show_figure_dialog(fig, title=f'负样本采样（{strategy}）')
+        mw.ml_text.setText(
+            f"负样本采样完成：策略={strategy}\n"
+            f"正样本 {info['n_pos']} 个，负样本 {info['n_neg']} 个\n"
+            f"负样本到正样本最近距离均值：{info['neg_mean_dist_to_pos']:.2f} 像元\n"
+            f"负样本平均最近邻距离：{info['neg_mean_nearest_neighbour']:.2f} 像元")
+        logger.info(f"负样本采样完成: {info['n_neg']} 个 ({strategy})")
+
+    # ---- 独立时空验证（课题/论文门槛） ----
+    def run_independent_validation(self):
+        """给出带置信区间的 AUC、空间分块独立 AUC、与漏报分析。"""
+        mw = self.main_window
+        lp = getattr(mw, 'last_prospectivity', None)
+        if lp is None:
+            QMessageBox.information(mw, '提示',
+                '尚未生成有利度图（请先训练预测图或知识驱动集成）')
+            return
+        deposit_mask = getattr(mw, 'deposit_mask', None)
+        if deposit_mask is None:
+            QMessageBox.information(mw, '提示',
+                '请先加载已知矿点（用于独立验证的掩膜）')
+            return
+        prob = np.asarray(lp[0], dtype=float)
+        valid = ~np.isnan(prob)
+        y = deposit_mask[valid].astype(int)
+        s = prob[valid]
+        grid = getattr(mw, 'evidence_grid', None) or getattr(mw, 'deposit_grid', None)
+
+        overall = float(roc_auc_score(y, s)) if len(np.unique(y)) > 1 else float('nan')
+        boot = bootstrap_auc(y, s, n_boot=500)
+        spatial = spatial_block_auc(prob, deposit_mask, grid=grid, n_blocks=5)
+        omission = omission_analysis(prob, deposit_mask)
+
+        result = {
+            'overall_auc': overall,
+            'bootstrap': boot,
+            'spatial_block': spatial,
+            'omission': omission,
+        }
+        mw.last_independent_validation = result
+        fig = plot_independent_validation(result)
+        mw.last_independent_validation_fig = fig
+        self._show_figure_dialog(fig, title='独立时空验证')
+        mw.ml_text.setText(
+            f"独立时空验证完成\n"
+            f"整体 AUC = {overall:.3f}（95% CI {boot['ci_low']:.3f}–{boot['ci_high']:.3f}）\n"
+            f"空间分块 AUC = {spatial.get('mean', float('nan')):.3f} "
+            f"± {spatial.get('std', float('nan')):.3f}（{spatial.get('n_blocks', 0)} 块）\n"
+            f"阈值 0.7 矿点捕获率 = "
+            f"{[o['capture_rate'] for o in omission if abs(o['threshold'] - 0.7) < 1e-6] or ['—']}")
+        logger.info(f"独立时空验证完成: AUC={overall:.3f}")
 
     @staticmethod
     def _make_importance_figure(mlr: dict):

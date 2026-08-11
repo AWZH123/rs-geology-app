@@ -15,3 +15,27 @@ from .ensemble import (
     plot_calibration,
     plot_sensitivity,
 )
+from .trinity import (
+    trinity_roles_default,
+    categorize_evidence,
+    weighted_trinity_map,
+    plot_trinity,
+)
+from .targeting import (
+    extract_targets,
+    rank_targets,
+    targets_to_csv,
+    plot_targets,
+)
+from .sampling import (
+    sample_negative_points,
+    geo_coords_to_pixels,
+    sampling_summary,
+    plot_sampling,
+)
+from .independent_validation import (
+    bootstrap_auc,
+    spatial_block_auc,
+    omission_analysis,
+    plot_independent_validation,
+)
