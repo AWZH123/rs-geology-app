@@ -450,6 +450,12 @@ class MainWindow(QMainWindow):
         adv_ml_layout.addWidget(self.btn_validate_deposits, 1, 0)
         adv_ml_layout.addWidget(self.btn_shap, 1, 1)
         adv_ml_layout.addWidget(self.btn_pdp, 2, 0, 1, 2)
+        self.btn_spatial_cv = QPushButton("空间交叉验证 (KMeans, ROC-AUC)")
+        self.btn_spatial_cv.setToolTip(
+            "按坐标 K-Means 聚类做留一簇交叉验证，对比空间 CV 与随机 CV 的 AUC，"
+            "量化空间自相关导致的性能高估（泄漏）")
+        adv_ml_layout.addWidget(self.btn_spatial_cv, 3, 0, 1, 2)
+        self.btn_spatial_cv.clicked.connect(self._run_spatial_cv)
         layout.addWidget(adv_ml_box)
 
         # 规范成图与报告（阶段1收尾）
@@ -470,6 +476,20 @@ class MainWindow(QMainWindow):
         unc_layout.addWidget(self.btn_uncertainty, 0, 0)
         self.btn_uncertainty.clicked.connect(self._open_uncertainty)
         layout.addWidget(unc_box)
+
+        # 集成 / 校准 / 敏感性（阶段2深化）
+        deep_box = QGroupBox("集成 / 校准 / 敏感性（阶段2深化）")
+        deep_layout = QGridLayout(deep_box)
+        self.btn_ensemble = QPushButton("多模型集成预测")
+        self.btn_calibration = QPushButton("概率校准（后验）")
+        self.btn_sensitivity = QPushButton("敏感性分析")
+        deep_layout.addWidget(self.btn_ensemble, 0, 0)
+        deep_layout.addWidget(self.btn_calibration, 0, 1)
+        deep_layout.addWidget(self.btn_sensitivity, 1, 0, 1, 2)
+        self.btn_ensemble.clicked.connect(self._run_ensemble)
+        self.btn_calibration.clicked.connect(self._run_calibration)
+        self.btn_sensitivity.clicked.connect(self._run_sensitivity)
+        layout.addWidget(deep_box)
 
         # 结果文本
         self.ml_text = QTextEdit()
@@ -841,6 +861,18 @@ class MainWindow(QMainWindow):
         from .widgets.uncertainty_dialog import UncertaintyDialog
         dlg = UncertaintyDialog(self, parent=self)
         dlg.exec_()
+
+    def _run_ensemble(self):
+        self.ml_controller.run_ensemble()
+
+    def _run_calibration(self):
+        self.ml_controller.run_calibration()
+
+    def _run_sensitivity(self):
+        self.ml_controller.run_sensitivity()
+
+    def _run_spatial_cv(self):
+        self.ml_controller.run_spatial_cv()
 
     def _refresh_raster_features(self):
         self.ml_controller.refresh_raster_features()

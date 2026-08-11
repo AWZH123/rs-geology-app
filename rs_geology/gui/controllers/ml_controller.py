@@ -9,7 +9,7 @@
 """
 
 import logging
-from typing import Any, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 from PyQt5.QtCore import Qt
@@ -19,6 +19,11 @@ from ...core.ml.prospectivity import train_prospectivity, prospectivity_map
 from ...core.ml.tuning import tune_prospectivity
 from ...core.ml.evaluation import make_evaluation_figure
 from ...core.ml.io_model import save_model
+from ...core.ml.cv import run_spatial_cv
+from ...core.ml.ensemble import (
+    calibrate_classifier, permutation_sensitivity,
+    plot_calibration, plot_sensitivity,
+)
 
 logger = logging.getLogger('rs_geology')
 
@@ -424,6 +429,50 @@ class MLController:
         mw.ml_text.setText('\n'.join(lines))
         logger.info(f"已知矿点验证 {name}: ROC-AUC={result['roc_auc']:.3f}")
 
+    def run_spatial_cv(self):
+        """运行 KMeans 空间交叉验证，对比空间 CV 与随机 CV 的 ROC-AUC（量化空间自相关泄漏）。"""
+        mw = self.main_window
+        features, label, coords_cols = self._collect_data()
+        if not self._validate_input(features, label):
+            return
+        if not coords_cols:
+            QMessageBox.information(mw, "提示",
+                "空间交叉验证需要坐标列（经纬度/坐标）。请在「坐标列」下拉中选择坐标列。")
+            return
+        model_key = mw.ml_params_widget.current_model_key()
+        tuning_config = mw.ml_tuning_widget.get_config()
+        mw._run_in_worker(
+            run_spatial_cv, self._on_spatial_cv_done,
+            "正在运行 KMeans 空间交叉验证...",
+            mw.geochem_df,
+            feature_cols=features, label_col=label, model_key=model_key,
+            coords_cols=coords_cols, cv=tuning_config.get('cv', 5),
+            scoring='roc_auc', use_smote=tuning_config.get('use_smote', False),
+            scaler=tuning_config.get('scaler'), random_state=42, n_jobs=1)
+
+    def _on_spatial_cv_done(self, result):
+        mw = self.main_window
+        mw.last_spatial_cv = result
+        try:
+            from ...core.ml.cv import plot_spatial_cv
+            fig = plot_spatial_cv(result)
+            self._show_figure_dialog(fig, title="空间交叉验证")
+        except Exception as e:
+            logger.exception("绘制空间CV图失败")
+        s, r = result['spatial'], result['random']
+        leaked = result['leakage_ratio'] > 1.05
+        lines = [
+            "KMeans 空间交叉验证",
+            f"模型: {result['model_key']}   折数: {result['cv']}",
+            f"空间 CV AUC: {s['mean']:.3f} ± {s['std']:.3f}",
+            f"随机 CV AUC: {r['mean']:.3f} ± {r['std']:.3f}",
+            f"泄漏比 (随机/空间): {result['leakage_ratio']:.3f}",
+            "结论: " + ("随机划分显著高估性能（存在空间自相关泄漏），"
+                       "应以空间 CV 为准" if leaked else "空间与随机划分差异不大"),
+        ]
+        mw.ml_text.setText('\n'.join(lines))
+        logger.info(f"空间交叉验证完成: 空间AUC={s['mean']:.3f}, 随机AUC={r['mean']:.3f}")
+
     def explain_shap(self):
         """SHAP 解释（优先用 shap 库；缺失时回退到排列重要性）。"""
         mw = self.main_window
@@ -601,12 +650,36 @@ class MLController:
             meta['area_90'] = val.get('area_for_90pct_deposits')
             meta['deposit_n'] = val.get('n_deposits')
 
+        scv = getattr(mw, 'last_spatial_cv', None)
+        if scv is not None:
+            from ...core.ml.cv import plot_spatial_cv
+            meta['spatial_cv_png'] = fig_to_base64_png(plot_spatial_cv(scv))
+            meta['spatial_cv_mean'] = scv['spatial']['mean']
+            meta['spatial_cv_std'] = scv['spatial']['std']
+            meta['random_cv_mean'] = scv['random']['mean']
+            meta['random_cv_std'] = scv['random']['std']
+            meta['cv_folds'] = scv['cv']
+            meta['leakage_ratio'] = scv['leakage_ratio']
+
         mlr = getattr(mw, 'ml_result', None)
         if mlr is not None:
             meta['feature_importance'] = mlr.get('feature_importance') or {}
             fig = self._make_importance_figure(mlr)
             if fig is not None:
                 meta['shap_png'] = fig_to_base64_png(fig)
+
+        cal = getattr(mw, 'last_calibration', None)
+        if cal is not None:
+            from ...core.ml.ensemble import plot_calibration
+            meta['calibration_png'] = fig_to_base64_png(plot_calibration(cal))
+            meta['cal_brier_raw'] = cal['brier_raw']
+            meta['cal_brier_cal'] = cal['brier_cal']
+            meta['cal_method'] = cal['method']
+        sens = getattr(mw, 'last_sensitivity', None)
+        if sens is not None:
+            from ...core.ml.ensemble import plot_sensitivity
+            meta['sensitivity_png'] = fig_to_base64_png(plot_sensitivity(sens))
+            meta['sensitivity_dict'] = sens['sensitivity']
 
         meta['study_area'] = getattr(mw, 'study_area', None) or '研究区'
         meta['notes'] = (getattr(mw, 'report_notes', None)
@@ -733,3 +806,141 @@ class MLController:
             f"不确定性范围: [{np.nanmin(res['uncertainty']):.3f}, "
             f"{np.nanmax(res['uncertainty']):.3f}]")
         logger.info(f"不确定性量化完成: {res['method']}")
+
+    # ---- 阶段2深化：多模型集成 / 后验校准 / 敏感性分析 ----
+    def run_ensemble(self, model_keys: Optional[List[str]] = None):
+        """多模型集成：多个基学习器概率图软投票，输出均值图 + 分歧图。"""
+        mw = self.main_window
+        if mw.geochem_df is None:
+            QMessageBox.information(mw, "提示", "请先加载地球化学数据")
+            return
+        if mw.rs_data is None:
+            QMessageBox.information(mw, "提示", "请先加载遥感数据以生成集成概率图")
+            return
+        features, label, coords_cols = self._collect_data()
+        if not self._validate_input(features, label):
+            return
+        selected = [item.text() for item in mw.combo_raster_features.selectedItems()]
+        if not selected:
+            QMessageBox.information(mw, "提示", "请在「栅格特征」中选择与训练特征数量一致的图层")
+            return
+        if len(selected) != len(features):
+            QMessageBox.information(mw, "提示",
+                f"训练特征 {len(features)} 个，已选 {len(selected)} 个，数量需一致")
+            return
+        try:
+            feature_stack = self._stack_features(selected)
+        except Exception as e:
+            logger.exception("准备集成特征失败")
+            QMessageBox.critical(mw, "准备特征失败", str(e))
+            return
+        if model_keys is None:
+            model_keys = ['random_forest', 'gradient_boosting', 'logistic_regression']
+        tuning_config = mw.ml_tuning_widget.get_config()
+        mw._run_in_worker(
+            self._ensemble_worker, self._on_ensemble_done,
+            "正在训练多模型集成...",
+            mw.geochem_df, features, label, coords_cols, feature_stack,
+            model_keys, tuning_config.get('scaler'), tuning_config.get('use_smote', False), 42)
+
+    @staticmethod
+    def _ensemble_worker(df, features, label, coords_cols, feature_stack,
+                         model_keys, scaler, use_smote, random_state=42):
+        from ...core.ml.prospectivity import train_prospectivity, prospectivity_map
+        probas = []
+        for key in model_keys:
+            res = train_prospectivity(df, features, label, model_key=key,
+                                      coords_cols=coords_cols, scaler=scaler,
+                                      use_smote=use_smote, random_state=random_state)
+            model, scaler_i = _get_model_and_scaler(res)
+            probas.append(prospectivity_map(model, feature_stack, scaler=scaler_i))
+        mean = np.nanmean(probas, axis=0)
+        std = np.nanstd(probas, axis=0)
+        return {'mean': mean, 'std': std, 'model_keys': list(model_keys),
+                'per_model': [np.asarray(p) for p in probas]}
+
+    def _on_ensemble_done(self, result):
+        mw = self.main_window
+        mw.last_ensemble = result
+        self.main_window._add_layer('集成有利度图(均值)', 'index', result['mean'])
+        self.main_window._add_layer('集成分歧图(标准差)', 'index', result['std'])
+        self.main_window.canvas.display_index(result['mean'], title='集成有利度图(均值)')
+        mw.ml_text.setText(
+            "多模型集成（软投票）\n"
+            f"模型: {', '.join(result['model_keys'])}\n"
+            f"集成均值范围: [{np.nanmin(result['mean']):.3f}, {np.nanmax(result['mean']):.3f}]\n"
+            f"分歧(标准差)范围: [{np.nanmin(result['std']):.3f}, {np.nanmax(result['std']):.3f}]\n"
+            "分歧大处 = 模型不确定 / 证据不足区")
+        logger.info("多模型集成完成")
+
+    def run_calibration(self):
+        """后验概率校准：用 CalibratedClassifierCV 校准有利度概率并对比校准曲线。"""
+        mw = self.main_window
+        mlr = getattr(mw, 'ml_result', None)
+        if mlr is None:
+            QMessageBox.information(mw, "提示", "请先训练模型")
+            return
+        if mlr.get('X_train') is None or mlr.get('y_train') is None:
+            QMessageBox.warning(mw, "数据缺失", "训练结果缺少 X_train/y_train，无法校准")
+            return
+        model, _ = _get_model_and_scaler(mlr)
+        mw._run_in_worker(
+            self._calibration_worker, self._on_calibration_done,
+            "正在做概率校准...", model,
+            np.asarray(mlr['X_train']), np.asarray(mlr['y_train']), 'isotonic', 5)
+
+    @staticmethod
+    def _calibration_worker(model, X, y, method, cv):
+        return calibrate_classifier(model, X, y, method=method, cv=cv)
+
+    def _on_calibration_done(self, result):
+        mw = self.main_window
+        mw.last_calibration = result
+        try:
+            fig = plot_calibration(result)
+            self._show_figure_dialog(fig, title="概率校准")
+        except Exception as e:
+            logger.exception("绘制校准图失败")
+        mw.ml_text.setText(
+            "后验概率校准\n"
+            f"方法: {result['method']} (CV={result['cv']})\n"
+            f"Brier(原始):   {result['brier_raw']:.4f}\n"
+            f"Brier(校准):   {result['brier_cal']:.4f}\n"
+            f"改善:          {result['brier_raw'] - result['brier_cal']:+.4f}")
+        logger.info("概率校准完成")
+
+    def run_sensitivity(self):
+        """敏感性分析：基于置换重要性量化各特征对模型判别(AUC)的贡献。"""
+        mw = self.main_window
+        mlr = getattr(mw, 'ml_result', None)
+        if mlr is None:
+            QMessageBox.information(mw, "提示", "请先训练模型")
+            return
+        if mlr.get('X_train') is None or mlr.get('feature_cols') is None:
+            QMessageBox.warning(mw, "数据缺失", "训练结果缺少 X_train/feature_cols")
+            return
+        model, _ = _get_model_and_scaler(mlr)
+        mw._run_in_worker(
+            self._sensitivity_worker, self._on_sensitivity_done,
+            "正在计算敏感性...", model,
+            np.asarray(mlr['X_train']), np.asarray(mlr['y_train']),
+            mlr['feature_cols'], 'roc_auc', 10, 42)
+
+    @staticmethod
+    def _sensitivity_worker(model, X, y, feature_cols, scoring, n_repeats, random_state):
+        return permutation_sensitivity(model, X, y, feature_cols,
+                                       scoring=scoring, n_repeats=n_repeats,
+                                       random_state=random_state)
+
+    def _on_sensitivity_done(self, result):
+        mw = self.main_window
+        mw.last_sensitivity = result
+        try:
+            fig = plot_sensitivity(result)
+            self._show_figure_dialog(fig, title="敏感性分析")
+        except Exception as e:
+            logger.exception("绘制敏感性图失败")
+        top = list(result['sensitivity'].items())[:10]
+        mw.ml_text.setText(
+            "特征敏感性（置换重要性）\n" + "\n".join(f"  {k}: {v:.4f}" for k, v in top))
+        logger.info("敏感性分析完成")

@@ -63,6 +63,19 @@ def build_prospectivity_report(meta: Dict) -> str:
         validation_png:    已知矿点验证图（ROC+成功率）base64
         shap_png:          SHAP/特征重要性图 base64
         feature_importance: 特征重要性 dict
+        spatial_cv_png:    空间 vs 随机 交叉验证对比图 base64
+        spatial_cv_mean:   空间 CV 评分均值
+        spatial_cv_std:    空间 CV 评分标准差
+        random_cv_mean:    随机 CV 评分均值
+        random_cv_std:     随机 CV 评分标准差
+        cv_folds:          交叉验证折数
+        leakage_ratio:     随机 CV 均值 / 空间 CV 均值（>1 表示空间自相关泄漏）
+        calibration_png:   概率校准曲线图 base64
+        cal_method:        校准方法（sigmoid/isotonic）
+        cal_brier_raw:     校准前 Brier 分数
+        cal_brier_cal:     校准后 Brier 分数
+        sensitivity_png:   敏感性分析图 base64
+        sensitivity_dict:  特征敏感性 dict
         notes:            结论 / 说明文本
     """
     study_area = meta.get('study_area') or '未命名研究区'
@@ -119,6 +132,20 @@ def build_prospectivity_report(meta: Dict) -> str:
 {_kv_table(validation_rows)}
 {_img_tag(meta.get('validation_png'), '已知矿点验证')}
 """
+    if meta.get('spatial_cv_png'):
+        scv_rows = {
+            '空间 CV ROC-AUC': f"{meta['spatial_cv_mean']:.3f} ± {meta['spatial_cv_std']:.3f}",
+            '随机 CV ROC-AUC': f"{meta['random_cv_mean']:.3f} ± {meta['random_cv_std']:.3f}",
+            '折数': str(meta['cv_folds']),
+            '泄漏比 (随机/空间)': f"{meta['leakage_ratio']:.3f}",
+        }
+        html += f"""
+<h3>3.1 空间交叉验证（避免空间自相关泄漏）</h3>
+{_kv_table(scv_rows)}
+{_img_tag(meta['spatial_cv_png'], '空间交叉验证')}
+<p class="muted">随机划分的 AUC 高于空间划分，说明随机 CV 高估了模型泛化能力；"
+"正式评价应以空间 CV 为准。</p>
+"""
     if meta.get('shap_png') or meta.get('feature_importance'):
         html += """
 <h2>4. 模型解释（SHAP / 特征重要性）</h2>
@@ -128,9 +155,26 @@ def build_prospectivity_report(meta: Dict) -> str:
         if meta.get('feature_importance'):
             html += _fi_table(meta['feature_importance'])
 
+    if meta.get('calibration_png') or meta.get('sensitivity_png'):
+        html += """
+<h2>5. 模型可靠性（校准 / 敏感性）</h2>
+"""
+        if meta.get('calibration_png'):
+            cal_rows = {
+                '校准方法': meta.get('cal_method', '—'),
+                'Brier（原始）': f"{meta['cal_brier_raw']:.4f}",
+                'Brier（校准后）': f"{meta['cal_brier_cal']:.4f}",
+            }
+            html += _kv_table(cal_rows)
+            html += _img_tag(meta['calibration_png'], '概率校准')
+        if meta.get('sensitivity_png'):
+            html += _img_tag(meta['sensitivity_png'], '敏感性分析')
+            if meta.get('sensitivity_dict'):
+                html += _fi_table(meta['sensitivity_dict'])
+
     if notes:
         html += f"""
-<h2>5. 结论与说明</h2>
+<h2>6. 结论与说明</h2>
 <div class="note">{notes}</div>
 """
     html += "\n</body>\n</html>\n"
